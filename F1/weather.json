@@ -1,0 +1,42 @@
+{
+  "rain": [
+    "rain", "rainy", "storm", "heavy rain", "light rain",
+    "drizzle", "shower", "wet", "very wet",
+    "thunderstorm", "monsoon", "downpour", "cloudburst", 
+    "showers", "rainfall", "sprinkles", "sleet", "hail", 
+    "torrential rain", "deluge", "stormy weather"
+  ],
+  "cloudy": [
+    "cloudy", "overcast", "grey", "gray",
+    "partly cloudy", "mostly cloudy", "overcast skies", "cloud-covered",
+    "hazy", "cloudy skies", "stratus clouds", "partly sunny",
+    "scattered clouds", "broken clouds", "shifting clouds"
+  ],
+  "sunny": [
+    "sunny", "clear", "bright", "hot",
+    "very hot", "dry", "heat", "sunshine", "high temperature",
+    "clear skies", "warm", "scorching", "balmy", "bright skies",
+    "blazing sun", "radiant", "sun-filled", "beaming"
+  ],
+  "cold": [
+    "cold", "cool", "chilly", "low temperature",
+    "freezing", "icy", "frost", "frigid", "bitter cold", 
+    "nippy", "polar", "subzero", "wintry", "frozen",
+    "glacial", "arctic", "cold snap", "brisk", "crisp", 
+    "snowy", "icy winds", "chilled"
+  ],
+  "windy": [
+    "windy", "wind", "strong wind", "gusty",
+    "breezy", "gale", "blustery", "whistling winds", "howling wind", 
+    "windstorm", "stormy winds", "high winds", "drafty", 
+    "tempest", "twister", "tornado", "hurricane-force winds"
+  ],
+  "foggy": [
+    "fog", "foggy", "mist", "misty",
+    "low visibility", "haze", "dense fog", "fogbank", "heavy mist", 
+    "smog", "overcast mist", "mist-covered", "light fog", 
+    "patchy fog", "swirling mist", "thick haze", "smoky haze",
+    "morning fog", "foggy conditions", "blurry visibility"
+  ]
+}
+
