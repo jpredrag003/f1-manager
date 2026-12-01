@@ -5,8 +5,7 @@ import logging
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
-
+from typing import Any, Callable, Mapping
 
 from modules.tires import tire_simulation
 from modules.weather import tires
@@ -15,11 +14,11 @@ from modules.engine import mode
 from modules.bolide import bolide
 from modules.team import manage_team
 from modules.fuel import fuel
-from modules.fastlap import fastlap
+from modules.fastlap import fastlap, display_fastlap
 from modules.race import race
-from modules.concurention import analytics as competition_analytics
-from modules.qualifying import analytics as qualifying_analytics
-from modules.conspumtion import conspumtion
+from modules.concurention import analytics as analyze_competition
+from modules.qualifying import analytics as analyze_qualifying
+from modules.consumption import consumption
 
 
 # ==================================================
@@ -28,10 +27,8 @@ from modules.conspumtion import conspumtion
 
 @dataclass(frozen=True, slots=True)
 class AppConfig:
-    """Immutable application configuration."""
 
     app_name: str = "F1 MANAGEMENT SIMULATOR"
-    version: str = "3.1.0"
 
     base_dir: Path = field(
         default_factory=lambda: Path(__file__).resolve().parent
@@ -42,6 +39,8 @@ class AppConfig:
         "Driver 2",
         "Test Driver",
     )
+
+    log_level: int = logging.INFO
 
     @property
     def weather_file(self) -> Path:
@@ -57,33 +56,42 @@ class AppConfig:
 # ==================================================
 
 def configure_logging(config: AppConfig) -> logging.Logger:
-    """Configure application logging without duplicate handlers."""
 
     logger = logging.getLogger("f1_simulator")
 
-    logger.setLevel(logging.INFO)
+    logger.setLevel(config.log_level)
     logger.propagate = False
 
     expected_file = config.log_file.resolve()
 
-    existing_handler = next(
-        (
-            handler
-            for handler in logger.handlers
-            if isinstance(handler, logging.FileHandler)
-            and Path(handler.baseFilename).resolve() == expected_file
-        ),
-        None,
+    for handler in logger.handlers[:]:
+
+        if isinstance(handler, logging.FileHandler):
+
+            if Path(handler.baseFilename).resolve() != expected_file:
+
+                logger.removeHandler(handler)
+                handler.close()
+
+    existing = any(
+        isinstance(handler, logging.FileHandler)
+        and Path(handler.baseFilename).resolve() == expected_file
+        for handler in logger.handlers
     )
 
-    if existing_handler is None:
+    if not existing:
+
+        config.base_dir.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
 
         handler = logging.FileHandler(
             expected_file,
             encoding="utf-8",
         )
 
-        handler.setLevel(logging.INFO)
+        handler.setLevel(config.log_level)
 
         handler.setFormatter(
             logging.Formatter(
@@ -102,7 +110,6 @@ def configure_logging(config: AppConfig) -> logging.Logger:
 # ==================================================
 
 class WeatherRepository:
-    """Responsible for loading and validating weather data."""
 
     def __init__(
         self,
@@ -114,7 +121,6 @@ class WeatherRepository:
         self.logger = logger
 
     def load(self) -> dict[str, Any]:
-        """Load weather information from a JSON file."""
 
         if not self.file_path.is_file():
 
@@ -140,13 +146,21 @@ class WeatherRepository:
                     "Weather JSON must contain an object."
                 )
 
+            if not all(
+                isinstance(key, str) and key.strip()
+                for key in data
+            ):
+
+                raise ValueError(
+                    "Weather keys must be non-empty strings."
+                )
+
             return data
 
         except (OSError, json.JSONDecodeError, ValueError):
 
             self.logger.exception(
-                "Failed to load weather data from %s",
-                self.file_path,
+                "Unable to load weather data."
             )
 
             return {}
@@ -157,27 +171,19 @@ class WeatherRepository:
 # ==================================================
 
 class DriverManager:
-    """Manage drivers with validation and encapsulation."""
 
-    def __init__(
-        self,
-        drivers: tuple[str, ...],
-    ) -> None:
+    def __init__(self, drivers: tuple[str, ...]) -> None:
 
         if not self._validate(drivers):
+            raise ValueError("Invalid initial driver configuration.")
 
-            raise ValueError(
-                "Invalid initial driver configuration."
-            )
-
-        self._drivers = [
+        self._drivers = tuple(
             driver.strip()
             for driver in drivers
-        ]
+        )
 
     @staticmethod
     def _validate(drivers: Any) -> bool:
-        """Validate driver collection."""
 
         if not isinstance(drivers, (list, tuple)):
             return False
@@ -199,25 +205,31 @@ class DriverManager:
         return len(normalized) == len(drivers)
 
     @property
-    def drivers(self) -> list[str]:
-        """Return a defensive copy."""
-
-        return self._drivers.copy()
+    def drivers(self) -> tuple[str, ...]:
+        return self._drivers
 
     def update(self, drivers: Any) -> bool:
-        """Update drivers atomically after validation."""
 
         if not self._validate(drivers):
             return False
 
-        updated_drivers = [
+        self._drivers = tuple(
             driver.strip()
             for driver in drivers
-        ]
-
-        self._drivers = updated_drivers
+        )
 
         return True
+
+
+# ==================================================
+# ACTION DEFINITION
+# ==================================================
+
+@dataclass(frozen=True, slots=True)
+class MenuAction:
+
+    description: str
+    callback: Callable[[], Any]
 
 
 # ==================================================
@@ -225,23 +237,8 @@ class DriverManager:
 # ==================================================
 
 class Simulator:
-    """Main application controller."""
 
-    MENU_OPTIONS: dict[str, str] = {
-        "1": "Your team",
-        "2": "Fuel management",
-        "3": "Tire simulation",
-        "4": "Weather conditions",
-        "5": "Bolide problems",
-        "6": "Engine optimization",
-        "7": "Qualifying analytics",
-        "8": "Fuel consumption",
-        "9": "Bolide inspection",
-        "10": "Competition analytics",
-        "11": "Driver analytics",
-        "12": "Race simulation",
-        "0": "Exit",
-    }
+    EXIT_OPTION = "0"
 
     def __init__(
         self,
@@ -269,20 +266,9 @@ class Simulator:
         self._running = False
         self._shutdown_complete = False
 
-        self.actions: dict[str, Callable[[], Any]] = {
-            "1": self.team_management,
-            "2": self.fuel_management,
-            "3": tire_simulation,
-            "4": self.weather_conditions,
-            "5": problem,
-            "6": mode,
-            "7": self.qualifying_analytics,
-            "8": self.fuel_consumption,
-            "9": bolide,
-            "10": self.competition_analytics,
-            "11": self.driver_analytics,
-            "12": self.race_simulation,
-        }
+        self.actions: Mapping[str, MenuAction] = (
+            self._build_actions()
+        )
 
     # ==================================================
     # VALIDATION
@@ -293,50 +279,114 @@ class Simulator:
         track: str,
         country: str,
     ) -> None:
-        """Validate race location."""
 
         if not isinstance(track, str) or not track.strip():
-
-            raise ValueError(
-                "Track name cannot be empty."
-            )
+            raise ValueError("Track name cannot be empty.")
 
         if not isinstance(country, str) or not country.strip():
+            raise ValueError("Country cannot be empty.")
 
-            raise ValueError(
-                "Country cannot be empty."
-            )
+    # ==================================================
+    # ACTION REGISTRY
+    # ==================================================
+
+    def _build_actions(self) -> Mapping[str, MenuAction]:
+
+        return {
+            "1": MenuAction(
+                "Your team",
+                self.team_management,
+            ),
+            "2": MenuAction(
+                "Fuel management",
+                lambda: fuel(self.track),
+            ),
+            "3": MenuAction(
+                "Tire simulation",
+                tire_simulation,
+            ),
+            "4": MenuAction(
+                "Weather conditions",
+                self.weather_conditions,
+            ),
+            "5": MenuAction(
+                "Bolide problems",
+                problem,
+            ),
+            "6": MenuAction(
+                "Engine optimization",
+                mode,
+            ),
+            "7": MenuAction(
+                "Qualifying analytics",
+                self.qualifying_analytics,
+            ),
+            "8": MenuAction(
+                "Fuel consumption",
+                self.fuel_consumption,
+            ),
+            "9": MenuAction(
+                "Bolide inspection",
+                bolide,
+            ),
+            "10": MenuAction(
+                "Competition analytics",
+                self.competition_analytics,
+            ),
+            "11": MenuAction(
+                "Driver analytics",
+                self.driver_analytics,
+            ),
+            "12": MenuAction(
+                "Race simulation",
+                self.race_simulation,
+            ),
+        }
 
     # ==================================================
     # ACTIONS
     # ==================================================
 
-    def fuel_management(self) -> None:
-        fuel(self.track)
-
     def weather_conditions(self) -> None:
         tires(self.weather_data)
 
     def qualifying_analytics(self) -> None:
-        qualifying_analytics(self.track)
+        analyze_qualifying(self.track)
 
     def competition_analytics(self) -> None:
-        competition_analytics()
+
+        result = analyze_competition(
+            {"soft", "medium", "hard"},
+            {"soft", "wet"},
+        )
+
+        print("\nCOMPETITION ANALYTICS")
+
+        print("Common tires:", result["common"])
+        print("Our exclusive tires:", result["exclusive"])
+        print(
+            "Competition exclusive tires:",
+            result["competition_only"],
+        )
 
     def fuel_consumption(self) -> None:
-        conspumtion(self.driver_manager.drivers)
+        consumption(self.driver_manager.drivers)
 
     def driver_analytics(self) -> None:
-        fastlap(self.driver_manager.drivers)
+
+        results = fastlap(
+            self.driver_manager.drivers
+        )
+
+        display_fastlap(results)
 
     def race_simulation(self) -> None:
         race(self.track)
 
     def team_management(self) -> None:
-        """Update team only when returned data is valid."""
 
         result = manage_team(
-            self.driver_manager.drivers
+            list(self.driver_manager.drivers)
         )
 
         if result is None:
@@ -345,25 +395,19 @@ class Simulator:
         if not self.driver_manager.update(result):
 
             self.logger.warning(
-                "Team management returned invalid driver data."
+                "Invalid driver data returned by team management."
             )
 
-            print(
-                "\nWARNING: Driver data was not updated."
-            )
+            print("\nWARNING: Driver data was not updated.")
 
     # ==================================================
     # DISPLAY
     # ==================================================
 
     def show_header(self) -> None:
-        """Display application header."""
 
         print("\n" + "=" * 45)
-
         print(f"       {self.config.app_name}")
-        print(f"              v{self.config.version}")
-
         print("=" * 45)
 
         print(f"Track:   {self.track}")
@@ -372,22 +416,23 @@ class Simulator:
         print("=" * 45)
 
     def show_menu(self) -> None:
-        """Display available menu options."""
 
         print("\n" + "#" * 45)
-
         print(
             f"{self.country.upper()} GP - "
             f"{self.track.upper()}"
         )
-
         print("#" * 45)
 
-        for number, description in self.MENU_OPTIONS.items():
+        for number, action in self.actions.items():
 
             print(
-                f"{number:>2}. {description}"
+                f"{number:>2}. {action.description}"
             )
+
+        print(
+            f"{self.EXIT_OPTION:>2}. Exit"
+        )
 
         print("#" * 45)
 
@@ -397,7 +442,6 @@ class Simulator:
 
     @staticmethod
     def get_input(prompt: str) -> str:
-        """Read non-empty user input."""
 
         while True:
 
@@ -406,16 +450,13 @@ class Simulator:
             if value:
                 return value
 
-            print(
-                "Input cannot be empty!"
-            )
+            print("Input cannot be empty!")
 
     # ==================================================
-    # ACTION EXECUTION
+    # EXECUTION
     # ==================================================
 
     def execute_choice(self, choice: str) -> None:
-        """Execute selected action safely."""
 
         action = self.actions.get(choice)
 
@@ -436,32 +477,30 @@ class Simulator:
 
             self.logger.info(
                 "Starting operation: %s",
-                self.MENU_OPTIONS[choice],
+                action.description,
             )
 
-            action()
+            action.callback()
 
             self.logger.info(
                 "Operation completed: %s",
-                self.MENU_OPTIONS[choice],
+                action.description,
             )
 
         except KeyboardInterrupt:
 
-            print(
-                "\nOperation interrupted."
-            )
+            print("\nOperation interrupted.")
 
             self.logger.warning(
                 "Operation interrupted: %s",
-                choice,
+                action.description,
             )
 
         except Exception:
 
             self.logger.exception(
-                "Unexpected error executing option %s",
-                choice,
+                "Unexpected error executing: %s",
+                action.description,
             )
 
             print(
@@ -478,19 +517,14 @@ class Simulator:
 
     @staticmethod
     def pause() -> None:
-        """Wait for user confirmation."""
 
-        input(
-            "\nPress Enter to return to menu..."
-        )
+        try:
+            input("\nPress Enter to return to menu...")
 
-    def request_shutdown(self) -> None:
-        """Request application termination."""
-
-        self._running = False
+        except EOFError:
+            pass
 
     def run(self) -> None:
-        """Execute the main application loop."""
 
         if self._shutdown_complete:
             return
@@ -513,22 +547,11 @@ class Simulator:
 
                 except EOFError:
 
-                    print(
-                        "\nInput stream closed."
-                    )
-
+                    print("\nInput stream closed.")
                     break
 
-                if choice == "0":
+                if choice == self.EXIT_OPTION:
                     break
-
-                if choice not in self.actions:
-
-                    self.execute_choice(choice)
-
-                    self.pause()
-
-                    continue
 
                 self.execute_choice(choice)
 
@@ -537,9 +560,7 @@ class Simulator:
 
         except KeyboardInterrupt:
 
-            print(
-                "\n\nProgram interrupted."
-            )
+            print("\n\nProgram interrupted.")
 
             self.logger.warning(
                 "Main menu interrupted."
@@ -554,7 +575,6 @@ class Simulator:
     # ==================================================
 
     def shutdown(self) -> None:
-        """Perform idempotent application shutdown."""
 
         if self._shutdown_complete:
             return
@@ -573,14 +593,12 @@ class Simulator:
 
 
 # ==================================================
-# APPLICATION ENTRY POINT
+# APPLICATION
 # ==================================================
 
 def main() -> None:
-    """Initialize and start the application."""
 
     config = AppConfig()
-
     logger = configure_logging(config)
 
     try:
@@ -597,7 +615,7 @@ def main() -> None:
             "Which country is it in: "
         )
 
-        weather_repository = WeatherRepository(
+        repository = WeatherRepository(
             config.weather_file,
             logger,
         )
@@ -607,16 +625,14 @@ def main() -> None:
             country=country,
             config=config,
             logger=logger,
-            weather_repository=weather_repository,
+            weather_repository=repository,
         )
 
         simulator.run()
 
     except (KeyboardInterrupt, EOFError):
 
-        print(
-            "\nProgram terminated."
-        )
+        print("\nProgram terminated.")
 
         logger.info(
             "Application terminated by user."
@@ -635,12 +651,15 @@ def main() -> None:
     finally:
 
         for handler in logger.handlers:
-            handler.flush()
 
+            try:
+                handler.flush()
+            except OSError:
+                logger.exception(
+                    "Unable to flush logging handler."
+                )
 
-# ==================================================
-# ENTRY POINT
-# ==================================================
 
 if __name__ == "__main__":
     main()
+
