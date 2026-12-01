@@ -5,6 +5,7 @@ import logging
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Callable, Mapping
 
 from modules.tires import tire_simulation
@@ -15,7 +16,7 @@ from modules.bolide import bolide
 from modules.team import manage_team
 from modules.fuel import fuel
 from modules.fastlap import fastlap, display_fastlap
-from modules.race import race
+from modules.race import race as run_race
 from modules.concurention import analytics as analyze_competition
 from modules.qualifying import analytics as analyze_qualifying
 from modules.consumption import consumption
@@ -105,6 +106,19 @@ def configure_logging(config: AppConfig) -> logging.Logger:
     return logger
 
 
+def close_logging(logger: logging.Logger) -> None:
+
+    for handler in logger.handlers[:]:
+
+        try:
+            handler.flush()
+        except OSError:
+            logger.exception("Unable to flush logging handler.")
+
+        logger.removeHandler(handler)
+        handler.close()
+
+
 # ==================================================
 # WEATHER REPOSITORY
 # ==================================================
@@ -157,7 +171,12 @@ class WeatherRepository:
 
             return data
 
-        except (OSError, json.JSONDecodeError, ValueError):
+        except (
+            OSError,
+            UnicodeDecodeError,
+            json.JSONDecodeError,
+            ValueError,
+        ):
 
             self.logger.exception(
                 "Unable to load weather data."
@@ -172,10 +191,16 @@ class WeatherRepository:
 
 class DriverManager:
 
-    def __init__(self, drivers: tuple[str, ...]) -> None:
+    def __init__(
+        self,
+        drivers: tuple[str, ...],
+    ) -> None:
 
         if not self._validate(drivers):
-            raise ValueError("Invalid initial driver configuration.")
+
+            raise ValueError(
+                "Invalid initial driver configuration."
+            )
 
         self._drivers = tuple(
             driver.strip()
@@ -206,6 +231,7 @@ class DriverManager:
 
     @property
     def drivers(self) -> tuple[str, ...]:
+
         return self._drivers
 
     def update(self, drivers: Any) -> bool:
@@ -213,10 +239,12 @@ class DriverManager:
         if not self._validate(drivers):
             return False
 
-        self._drivers = tuple(
+        updated = tuple(
             driver.strip()
             for driver in drivers
         )
+
+        self._drivers = updated
 
         return True
 
@@ -261,13 +289,19 @@ class Simulator:
             config.default_drivers
         )
 
-        self.weather_data = weather_repository.load()
+        self.weather_repository = weather_repository
+
+        self.weather_data = (
+            self.weather_repository.load()
+        )
 
         self._running = False
         self._shutdown_complete = False
 
         self.actions: Mapping[str, MenuAction] = (
-            self._build_actions()
+            MappingProxyType(
+                self._build_actions()
+            )
         )
 
     # ==================================================
@@ -281,62 +315,80 @@ class Simulator:
     ) -> None:
 
         if not isinstance(track, str) or not track.strip():
-            raise ValueError("Track name cannot be empty.")
+
+            raise ValueError(
+                "Track name cannot be empty."
+            )
 
         if not isinstance(country, str) or not country.strip():
-            raise ValueError("Country cannot be empty.")
+
+            raise ValueError(
+                "Country cannot be empty."
+            )
 
     # ==================================================
     # ACTION REGISTRY
     # ==================================================
 
-    def _build_actions(self) -> Mapping[str, MenuAction]:
+    def _build_actions(self) -> dict[str, MenuAction]:
 
         return {
+
             "1": MenuAction(
                 "Your team",
                 self.team_management,
             ),
+
             "2": MenuAction(
                 "Fuel management",
                 lambda: fuel(self.track),
             ),
+
             "3": MenuAction(
                 "Tire simulation",
                 tire_simulation,
             ),
+
             "4": MenuAction(
                 "Weather conditions",
                 self.weather_conditions,
             ),
+
             "5": MenuAction(
                 "Bolide problems",
                 problem,
             ),
+
             "6": MenuAction(
                 "Engine optimization",
                 mode,
             ),
+
             "7": MenuAction(
                 "Qualifying analytics",
                 self.qualifying_analytics,
             ),
+
             "8": MenuAction(
                 "Fuel consumption",
                 self.fuel_consumption,
             ),
+
             "9": MenuAction(
                 "Bolide inspection",
                 bolide,
             ),
+
             "10": MenuAction(
                 "Competition analytics",
                 self.competition_analytics,
             ),
+
             "11": MenuAction(
                 "Driver analytics",
                 self.driver_analytics,
             ),
+
             "12": MenuAction(
                 "Race simulation",
                 self.race_simulation,
@@ -348,9 +400,11 @@ class Simulator:
     # ==================================================
 
     def weather_conditions(self) -> None:
+
         tires(self.weather_data)
 
     def qualifying_analytics(self) -> None:
+
         analyze_qualifying(self.track)
 
     def competition_analytics(self) -> None:
@@ -362,15 +416,26 @@ class Simulator:
 
         print("\nCOMPETITION ANALYTICS")
 
-        print("Common tires:", result["common"])
-        print("Our exclusive tires:", result["exclusive"])
+        print(
+            "Common tires:",
+            result["common"],
+        )
+
+        print(
+            "Our exclusive tires:",
+            result["exclusive"],
+        )
+
         print(
             "Competition exclusive tires:",
             result["competition_only"],
         )
 
     def fuel_consumption(self) -> None:
-        consumption(self.driver_manager.drivers)
+
+        consumption(
+            self.driver_manager.drivers
+        )
 
     def driver_analytics(self) -> None:
 
@@ -381,7 +446,10 @@ class Simulator:
         display_fastlap(results)
 
     def race_simulation(self) -> None:
-        race(self.track)
+
+        run_race(
+            track=self.track,
+        )
 
     def team_management(self) -> None:
 
@@ -398,7 +466,15 @@ class Simulator:
                 "Invalid driver data returned by team management."
             )
 
-            print("\nWARNING: Driver data was not updated.")
+            print(
+                "\nWARNING: Driver data was not updated."
+            )
+
+            return
+
+        self.logger.info(
+            "Driver configuration successfully updated."
+        )
 
     # ==================================================
     # DISPLAY
@@ -407,7 +483,11 @@ class Simulator:
     def show_header(self) -> None:
 
         print("\n" + "=" * 45)
-        print(f"       {self.config.app_name}")
+
+        print(
+            f"       {self.config.app_name}"
+        )
+
         print("=" * 45)
 
         print(f"Track:   {self.track}")
@@ -418,10 +498,12 @@ class Simulator:
     def show_menu(self) -> None:
 
         print("\n" + "#" * 45)
+
         print(
             f"{self.country.upper()} GP - "
             f"{self.track.upper()}"
         )
+
         print("#" * 45)
 
         for number, action in self.actions.items():
@@ -445,12 +527,19 @@ class Simulator:
 
         while True:
 
-            value = input(prompt).strip()
+            try:
+
+                value = input(prompt).strip()
+
+            except EOFError:
+                raise
 
             if value:
                 return value
 
-            print("Input cannot be empty!")
+            print(
+                "Input cannot be empty!"
+            )
 
     # ==================================================
     # EXECUTION
@@ -471,21 +560,16 @@ class Simulator:
 
             return
 
+        print("\nStarting operation...")
+
+        self.logger.info(
+            "Starting operation: %s",
+            action.description,
+        )
+
         try:
 
-            print("\nStarting operation...")
-
-            self.logger.info(
-                "Starting operation: %s",
-                action.description,
-            )
-
             action.callback()
-
-            self.logger.info(
-                "Operation completed: %s",
-                action.description,
-            )
 
         except KeyboardInterrupt:
 
@@ -511,6 +595,13 @@ class Simulator:
                 "Check simulator.log for details."
             )
 
+        else:
+
+            self.logger.info(
+                "Operation completed: %s",
+                action.description,
+            )
+
     # ==================================================
     # MENU CONTROL
     # ==================================================
@@ -519,7 +610,10 @@ class Simulator:
     def pause() -> None:
 
         try:
-            input("\nPress Enter to return to menu...")
+
+            input(
+                "\nPress Enter to return to menu..."
+            )
 
         except EOFError:
             pass
@@ -531,9 +625,9 @@ class Simulator:
 
         self._running = True
 
-        self.show_header()
-
         try:
+
+            self.show_header()
 
             while self._running:
 
@@ -547,7 +641,10 @@ class Simulator:
 
                 except EOFError:
 
-                    print("\nInput stream closed.")
+                    print(
+                        "\nInput stream closed."
+                    )
+
                     break
 
                 if choice == self.EXIT_OPTION:
@@ -560,7 +657,9 @@ class Simulator:
 
         except KeyboardInterrupt:
 
-            print("\n\nProgram interrupted.")
+            print(
+                "\n\nProgram interrupted."
+            )
 
             self.logger.warning(
                 "Main menu interrupted."
@@ -599,6 +698,7 @@ class Simulator:
 def main() -> None:
 
     config = AppConfig()
+
     logger = configure_logging(config)
 
     try:
@@ -632,7 +732,9 @@ def main() -> None:
 
     except (KeyboardInterrupt, EOFError):
 
-        print("\nProgram terminated.")
+        print(
+            "\nProgram terminated."
+        )
 
         logger.info(
             "Application terminated by user."
@@ -650,16 +752,10 @@ def main() -> None:
 
     finally:
 
-        for handler in logger.handlers:
-
-            try:
-                handler.flush()
-            except OSError:
-                logger.exception(
-                    "Unable to flush logging handler."
-                )
+        close_logging(logger)
 
 
 if __name__ == "__main__":
     main()
+
 
