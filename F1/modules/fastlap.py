@@ -198,7 +198,3 @@ def display_fastlap(
         )
 
     print("=" * table_width)
-
-
-
-
