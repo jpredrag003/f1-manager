@@ -1,250 +1,119 @@
 from __future__ import annotations
 
-import math
+import pytest
 
-from collections.abc import Callable
+from modules.qualifying import (
+    MAX_LAP_TIME,
+    MAX_LAPS,
+    MIN_LAP_TIME,
+    MIN_LAPS,
+    analytics,
+    calculate_analytics,
+    collect_lap_times,
+    display_analytics,
+    get_lap_time,
+    get_laps,
+    validate_lap_time,
+    validate_laps,
+    validate_track,
+)
 
 
-# ==================================================
-# CONFIGURATION
-# ==================================================
+def test_validate_track_valid_and_strips() -> None:
+    assert validate_track("  Monza  ") == "Monza"
 
-MIN_LAP_TIME = 1.0
-MAX_LAP_TIME = 600.0
-MIN_LAPS = 1
-MAX_LAPS = 200
 
+@pytest.mark.parametrize("bad_track", ["", "   ", "\t\n", None, 123])
+def test_validate_track_invalid(bad_track: object) -> None:
+    with pytest.raises(ValueError, match="Track name cannot be empty."):
+        validate_track(bad_track)  # type: ignore[arg-type]
 
-# ==================================================
-# INPUT VALIDATION
-# ==================================================
 
-def validate_track(track: str) -> str:
+@pytest.mark.parametrize("laps", [MIN_LAPS, 50, MAX_LAPS])
+def test_validate_laps_valid(laps: int) -> None:
+    assert validate_laps(laps) is True
 
-    if not isinstance(track, str) or not track.strip():
-        raise ValueError("Track name cannot be empty.")
 
-    return track.strip()
+@pytest.mark.parametrize("laps", [0, -1, MAX_LAPS + 1, True, False, 10.0, "10", None])
+def test_validate_laps_invalid(laps: object) -> None:
+    assert validate_laps(laps) is False  # type: ignore[arg-type]
 
 
-def validate_laps(laps: int) -> bool:
+@pytest.mark.parametrize("lap_time", [MIN_LAP_TIME, 68.5, MAX_LAP_TIME])
+def test_validate_lap_time_valid(lap_time: float) -> None:
+    assert validate_lap_time(lap_time) is True
 
-    return (
-        isinstance(laps, int)
-        and not isinstance(laps, bool)
-        and MIN_LAPS <= laps <= MAX_LAPS
-    )
 
+@pytest.mark.parametrize(
+    "lap_time",
+    [0.0, -5.0, MAX_LAP_TIME + 0.1, float("nan"), float("inf"), True, "80.0", None],
+)
+def test_validate_lap_time_invalid(lap_time: object) -> None:
+    assert validate_lap_time(lap_time) is False  # type: ignore[arg-type]
 
-def validate_lap_time(lap_time: float) -> bool:
 
-    return (
-        isinstance(lap_time, (int, float))
-        and not isinstance(lap_time, bool)
-        and math.isfinite(lap_time)
-        and MIN_LAP_TIME <= lap_time <= MAX_LAP_TIME
-    )
+def test_calculate_analytics_computes_metrics() -> None:
+    result = calculate_analytics([72.0, 68.5, 69.5, 74.0])
 
+    assert result["total_laps"] == 4
+    assert result["fastest_time"] == 68.5
+    assert result["fastest_lap"] == 2
+    assert result["slowest_time"] == 74.0
+    assert result["average_time"] == pytest.approx(71.0)
+    assert result["sorted_times"] == [68.5, 69.5, 72.0, 74.0]
+    assert result["filtered_times"] == [68.5, 69.5]
 
-# ==================================================
-# INPUT
-# ==================================================
 
-def get_laps(track: str) -> int:
+def test_calculate_analytics_rejects_empty_or_invalid() -> None:
+    with pytest.raises(ValueError, match="At least one lap time is required."):
+        calculate_analytics([])
 
-    while True:
+    with pytest.raises(ValueError, match="Lap times contain invalid values."):
+        calculate_analytics([75.0, -1.0])
 
-        try:
 
-            laps = int(
-                input(f"How many laps does {track} have? ")
-            )
+def test_collect_lap_times_retries_invalid_inputs(capsys: pytest.CaptureFixture[str]) -> None:
+    inputs = iter(["abc", "0", "73.25", "71.5"])
+    collected = collect_lap_times(2, input_function=lambda _: next(inputs))
 
-            if not validate_laps(laps):
+    assert collected == [73.25, 71.5]
+    out = capsys.readouterr().out
+    assert "Please enter a valid lap time." in out
+    assert "Invalid lap time." in out
 
-                print(
-                    f"Enter a number between "
-                    f"{MIN_LAPS} and {MAX_LAPS}."
-                )
 
-                continue
-
-            return laps
-
-        except ValueError:
-
-            print("Please enter a valid integer.")
-
-
-def get_lap_time(lap_number: int) -> float:
-
-    while True:
-
-        try:
-
-            lap_time = float(
-                input(f"Lap {lap_number}: ")
-            )
-
-            if not validate_lap_time(lap_time):
-
-                print(
-                    f"Lap time must be between "
-                    f"{MIN_LAP_TIME} and {MAX_LAP_TIME} seconds."
-                )
-
-                continue
-
-            return lap_time
-
-        except ValueError:
-
-            print("Please enter a valid lap time.")
-
-
-def collect_lap_times(
-    laps: int,
-    input_function: Callable[[str], str] | None = None,
-) -> list[float]:
-
-    if input_function is None:
-        input_function = input
-
-    lap_times = []
-
-    for lap_number in range(1, laps + 1):
-
-        while True:
-
-            try:
-
-                lap_time = float(
-                    input_function(f"Lap {lap_number}: ")
-                )
-
-                if not validate_lap_time(lap_time):
-
-                    print("Invalid lap time.")
-                    continue
-
-                lap_times.append(lap_time)
-                break
-
-            except ValueError:
-
-                print("Please enter a valid lap time.")
-
-    return lap_times
-
-
-# ==================================================
-# ANALYTICS
-# ==================================================
-
-def calculate_analytics(
-    lap_times: list[float],
-) -> dict[str, object]:
-
-    if not lap_times:
-
-        raise ValueError(
-            "At least one lap time is required."
-        )
-
-    if not all(
-        validate_lap_time(lap_time)
-        for lap_time in lap_times
-    ):
-
-        raise ValueError(
-            "Lap times contain invalid values."
-        )
-
-    fastest_time = min(lap_times)
-
-    fastest_lap = lap_times.index(fastest_time) + 1
-
-    slowest_time = max(lap_times)
-
-    average_time = sum(lap_times) / len(lap_times)
-
-    sorted_times = sorted(lap_times)
-
-    filtered_times = sorted(
-        lap_time
-        for lap_time in lap_times
-        if lap_time < 70
-    )
-
-    return {
-        "total_laps": len(lap_times),
-        "fastest_time": fastest_time,
-        "fastest_lap": fastest_lap,
-        "slowest_time": slowest_time,
-        "average_time": average_time,
-        "sorted_times": sorted_times,
-        "filtered_times": filtered_times,
-    }
-
-
-# ==================================================
-# DISPLAY
-# ==================================================
-
-def display_analytics(
-    results: dict[str, object],
+def test_get_laps_and_get_lap_time_retry(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
+    lap_count_inputs = iter(["0", "abc", "2"])
+    monkeypatch.setattr("builtins.input", lambda _: next(lap_count_inputs))
+    assert get_laps("Spa") == 2
 
-    print("\n" + "=" * 45)
-    print("QUALIFYING ANALYTICS")
-    print("=" * 45)
+    time_inputs = iter(["-1", "abc", "70.4"])
+    monkeypatch.setattr("builtins.input", lambda _: next(time_inputs))
+    assert get_lap_time(1) == pytest.approx(70.4)
 
-    print("Total laps:", results["total_laps"])
-
-    print(
-        f"Fastest lap: {results['fastest_time']} s"
-    )
-
-    print(
-        f"Fastest lap number: {results['fastest_lap']}"
-    )
-
-    print(
-        f"Slowest lap: {results['slowest_time']} s"
-    )
-
-    print(
-        f"Average lap time: "
-        f"{results['average_time']:.3f} s"
-    )
-
-    print(
-        "Sorted lap times:",
-        results["sorted_times"],
-    )
-
-    print(
-        "Lap times under 70 seconds:",
-        results["filtered_times"],
-    )
-
-    print("=" * 45)
+    out = capsys.readouterr().out
+    assert "Enter a number between" in out
+    assert "Please enter a valid integer." in out
+    assert "Lap time must be between" in out
 
 
-# ==================================================
-# PUBLIC API
-# ==================================================
+def test_display_analytics_and_public_api(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stats = calculate_analytics([69.0, 71.0])
+    display_analytics(stats)
+    first_out = capsys.readouterr().out
+    assert "QUALIFYING ANALYTICS" in first_out
+    assert "Average lap time: 70.000 s" in first_out
 
-def analytics(track: str) -> None:
+    session_inputs = iter(["2", "68.0", "70.0"])
+    monkeypatch.setattr("builtins.input", lambda _: next(session_inputs))
+    analytics("  Silverstone  ")
 
-    track = validate_track(track)
-
-    print(f"\nQUALIFYING SESSION - {track.upper()}")
-
-    laps = get_laps(track)
-
-    lap_times = collect_lap_times(laps)
-
-    results = calculate_analytics(lap_times)
-
-    display_analytics(results)
+    second_out = capsys.readouterr().out
+    assert "QUALIFYING SESSION - SILVERSTONE" in second_out
+    assert "Fastest lap: 68.0 s" in second_out

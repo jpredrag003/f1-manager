@@ -109,6 +109,45 @@ def test_race_statistics_valid() -> None:
     assert stats.slowest_lap == pytest.approx(80.16)
 
 
+def test_race_statistics_equal_laps_allowed() -> None:
+    stats = RaceStatistics(
+        total_time=240.0,
+        average_lap=80.0,
+        fastest_lap=80.0,
+        slowest_lap=80.0,
+        total_laps=3,
+    )
+    assert stats.average_lap == 80.0
+    assert stats.fastest_lap == 80.0
+    assert stats.slowest_lap == 80.0
+
+
+@pytest.mark.parametrize(
+    ("average_lap", "fastest_lap", "slowest_lap", "total_laps"),
+    [
+        (80.0 - 1e-12, 80.0, 80.0, 3),
+        (80.0 + 1e-12, 80.0, 80.0, 3),
+        (80.0 - 1e-12, 80.0, 82.0, 3),
+        (82.0 + 1e-12, 80.0, 82.0, 3),
+    ],
+)
+def test_race_statistics_within_tolerance_bounds_allowed(
+    average_lap: float,
+    fastest_lap: float,
+    slowest_lap: float,
+    total_laps: int,
+) -> None:
+    total_time = average_lap * total_laps
+    stats = RaceStatistics(
+        total_time=total_time,
+        average_lap=average_lap,
+        fastest_lap=fastest_lap,
+        slowest_lap=slowest_lap,
+        total_laps=total_laps,
+    )
+    assert stats.average_lap == pytest.approx(average_lap)
+
+
 def test_race_statistics_frozen() -> None:
     stats = calculate_race_statistics(_sample_laps())
     with pytest.raises(AttributeError):
@@ -132,6 +171,26 @@ def test_race_statistics_frozen() -> None:
             {
                 "total_time": 255.0,
                 "average_lap": 85.0,
+                "fastest_lap": 80.0,
+                "slowest_lap": 82.0,
+                "total_laps": 3,
+            },
+            "Average lap must be between fastest and slowest lap",
+        ),
+        (
+            {
+                "total_time": (80.0 - 1e-6) * 3,
+                "average_lap": 80.0 - 1e-6,
+                "fastest_lap": 80.0,
+                "slowest_lap": 82.0,
+                "total_laps": 3,
+            },
+            "Average lap must be between fastest and slowest lap",
+        ),
+        (
+            {
+                "total_time": (82.0 + 1e-6) * 3,
+                "average_lap": 82.0 + 1e-6,
                 "fastest_lap": 80.0,
                 "slowest_lap": 82.0,
                 "total_laps": 3,

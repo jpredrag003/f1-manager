@@ -1,5 +1,3 @@
-# modules/race.py
-
 from __future__ import annotations
 
 import csv
@@ -7,17 +5,15 @@ import json
 import logging
 import math
 import os
+import re
 import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable, Protocol
-
-# ============================================================
-# EXCEPTIONS
-# ============================================================
+from typing import Any, Protocol
 
 
 class RaceError(Exception):
@@ -32,21 +28,14 @@ class F1APIError(RaceRepositoryError):
     """F1 API communication failed."""
 
 
-# ============================================================
-# PROTOCOLS
-# ============================================================
-
-
 class RecordsProvider(Protocol):
-    """Apstrakcija izvora istorijskih rekorda staze (Vikipedija, API, CSV)."""
+    """Abstraction for historical track lap record sources."""
 
-    def load_records(self, track: str) -> tuple[RaceRecord, ...]:
-        ...
+    def load_records(self, track: str) -> tuple[RaceRecord, ...]: ...
 
 
-# ============================================================
-# CONFIGURATION
-# ============================================================
+def _as_dict(value: object) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,11 +80,6 @@ class RaceConfig:
             raise ValueError("encoding cannot be empty.")
 
 
-# ============================================================
-# DATA MODELS
-# ============================================================
-
-
 @dataclass(frozen=True, slots=True)
 class RaceRecord:
     track: str
@@ -129,9 +113,30 @@ class F1Race:
     date: str
 
 
-# ============================================================
-# JOLPICA F1 API REPOSITORY
-# ============================================================
+def _is_exact_circuit_match(circuit: dict[str, Any], track: str) -> bool:
+    """Return True if a circuit matches track without false substring matches like 'Spa' in 'Spain'."""
+    normalized_track = " ".join(track.casefold().split())
+    if not normalized_track:
+        return False
+
+    location = _as_dict(circuit.get("Location"))
+    searchable_fields = (
+        str(circuit.get("circuitId", "")),
+        str(circuit.get("circuitName", "")),
+        str(location.get("locality", "")),
+    )
+
+    pattern = re.compile(rf"(?<!\w){re.escape(normalized_track)}(?!\w)")
+    for field in searchable_fields:
+        normalized_field = " ".join(field.casefold().split())
+        if normalized_field == normalized_track or pattern.search(normalized_field):
+            return True
+    return False
+
+
+def _matches_circuit(circuit: dict[str, Any], track: str) -> bool:
+    """Compatibility wrapper around exact circuit matching."""
+    return _is_exact_circuit_match(circuit, track)
 
 
 class JolpicaRaceRepository:
@@ -159,12 +164,23 @@ class JolpicaRaceRepository:
         self.logger = logger
         self.timeout = timeout
         self.max_response_bytes = max_response_bytes
+        self._circuit_cache: dict[str, dict[str, Any] | None] = {}
+        self._records_cache: dict[str, tuple[RaceRecord, ...]] = {}
+
+    @staticmethod
+    def _parse_total(data: dict[str, Any]) -> int:
+        raw_total = data.get("total", "0")
+        try:
+            total = int(str(raw_total).strip())
+        except (ValueError, TypeError) as exc:
+            raise F1APIError("Invalid total count in API response.") from exc
+        return max(0, total)
 
     def _request(
         self,
         endpoint: str,
         params: dict[str, str] | None = None,
-    ) -> dict:
+    ) -> dict[str, Any]:
         endpoint = endpoint.strip("/")
         url = f"{self.BASE_URL}/{endpoint}/"
         if params:
@@ -178,7 +194,7 @@ class JolpicaRaceRepository:
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                content_type = response.headers.get("Content-Type", "")
+                content_type = str(response.headers.get("Content-Type", ""))
                 if "json" not in content_type.casefold():
                     raise F1APIError("Unexpected API response type.")
                 raw_data = response.read(self.max_response_bytes + 1)
@@ -194,41 +210,42 @@ class JolpicaRaceRepository:
 
         if not isinstance(data, dict):
             raise F1APIError("Invalid API response structure.")
-        mr_data = data.get("MRData")
-        if not isinstance(mr_data, dict):
+        mr_data = _as_dict(data.get("MRData"))
+        if not mr_data:
             raise F1APIError("Missing MRData.")
         if mr_data.get("series") != "f1":
             raise F1APIError("API response does not belong to F1.")
         return mr_data
 
-    def search_circuit(self, track: str) -> dict | None:
+    def search_circuit(self, track: str) -> dict[str, Any] | None:
         if not isinstance(track, str) or not track.strip():
             raise ValueError("Track cannot be empty.")
-        normalized_track = track.casefold().strip()
+
+        normalized_track = " ".join(track.casefold().split())
+        if normalized_track in self._circuit_cache:
+            return self._circuit_cache[normalized_track]
+
         offset = 0
         while True:
             data = self._request("circuits", {"limit": "100", "offset": str(offset)})
-            circuit_table = data.get("CircuitTable", {})
+            circuit_table = _as_dict(data.get("CircuitTable"))
+            if not circuit_table:
+                raise F1APIError("Invalid circuit table.")
             circuits = circuit_table.get("Circuits", [])
             if not isinstance(circuits, list):
                 raise F1APIError("Invalid circuit list.")
             for circuit in circuits:
-                location = circuit.get("Location", {})
-                searchable = " ".join(
-                    [
-                        circuit.get("circuitId", ""),
-                        circuit.get("circuitName", ""),
-                        location.get("locality", ""),
-                        location.get("country", ""),
-                    ]
-                ).casefold()
-                if normalized_track in searchable:
-                    self.logger.info("F1 circuit found: %s", circuit.get("circuitName"))
-                    return circuit
-            total = int(data.get("total", "0"))
+                circuit_dict = _as_dict(circuit)
+                if circuit_dict and _is_exact_circuit_match(circuit_dict, track):
+                    self.logger.info("F1 circuit found: %s", circuit_dict.get("circuitName"))
+                    self._circuit_cache[normalized_track] = circuit_dict
+                    return circuit_dict
+            total = self._parse_total(data)
             offset += len(circuits)
             if not circuits or offset >= total:
                 break
+
+        self._circuit_cache[normalized_track] = None
         return None
 
     def load_circuit_races(self, circuit_id: str) -> tuple[F1Race, ...]:
@@ -239,22 +256,25 @@ class JolpicaRaceRepository:
                 f"circuits/{circuit_id}/races",
                 {"limit": "100", "offset": str(offset)},
             )
-            race_table = data.get("RaceTable", {})
+            race_table = _as_dict(data.get("RaceTable"))
             api_races = race_table.get("Races", [])
             if not isinstance(api_races, list):
                 raise F1APIError("Invalid F1 race list.")
             for race_item in api_races:
-                circuit = race_item.get("Circuit", {})
+                race_dict = _as_dict(race_item)
+                if not race_dict:
+                    continue
+                circuit_dict = _as_dict(race_dict.get("Circuit"))
                 races.append(
                     F1Race(
-                        season=race_item.get("season", ""),
-                        round=race_item.get("round", ""),
-                        grand_prix=race_item.get("raceName", ""),
-                        circuit=circuit.get("circuitName", ""),
-                        date=race_item.get("date", ""),
+                        season=str(race_dict.get("season", "")),
+                        round=str(race_dict.get("round", "")),
+                        grand_prix=str(race_dict.get("raceName", "")),
+                        circuit=str(circuit_dict.get("circuitName", "")),
+                        date=str(race_dict.get("date", "")),
                     )
                 )
-            total = int(data.get("total", "0"))
+            total = self._parse_total(data)
             offset += len(api_races)
             if not api_races or offset >= total:
                 break
@@ -268,61 +288,93 @@ class JolpicaRaceRepository:
                 f"circuits/{circuit_id}/fastest/1/results",
                 {"limit": "100", "offset": str(offset)},
             )
-            race_table = data.get("RaceTable", {})
+            race_table = _as_dict(data.get("RaceTable"))
             races = race_table.get("Races", [])
             if not isinstance(races, list):
                 raise F1APIError("Invalid fastest lap response.")
             for race_item in races:
-                season = race_item.get("season", "")
-                grand_prix = race_item.get("raceName", "")
-                results = race_item.get("Results", [])
+                race_dict = _as_dict(race_item)
+                if not race_dict:
+                    continue
+                season = str(race_dict.get("season", ""))
+                grand_prix = str(race_dict.get("raceName", ""))
+                results = race_dict.get("Results", [])
+                if not isinstance(results, list):
+                    continue
                 for result in results:
-                    driver = result.get("Driver", {})
-                    constructor = result.get("Constructor", {})
-                    fastest_lap = result.get("FastestLap", {})
-                    lap_time = fastest_lap.get("Time", {}).get("time")
+                    result_dict = _as_dict(result)
+                    if not result_dict:
+                        continue
+                    driver_dict = _as_dict(result_dict.get("Driver"))
+                    constructor_dict = _as_dict(result_dict.get("Constructor"))
+                    fastest_lap_dict = _as_dict(result_dict.get("FastestLap"))
+                    time_dict = _as_dict(fastest_lap_dict.get("Time"))
+                    lap_time = time_dict.get("time")
+
                     driver_name = " ".join(
-                        filter(None, [driver.get("givenName"), driver.get("familyName")])
+                        filter(
+                            None,
+                            [
+                                driver_dict.get("givenName"),
+                                driver_dict.get("familyName"),
+                            ],
+                        )
                     )
-                    team_name = constructor.get("name", "Unknown")
-                    if not all([season, grand_prix, lap_time, driver_name]):
+                    team_name = str(constructor_dict.get("name", "Unknown"))
+                    if not all(
+                        [
+                            season,
+                            grand_prix,
+                            isinstance(lap_time, str) and lap_time.strip(),
+                            driver_name,
+                        ]
+                    ):
                         continue
                     records.append(
                         RaceRecord(
                             track=track,
                             grand_prix=grand_prix,
-                            time=lap_time,
+                            time=str(lap_time),
                             driver=driver_name,
                             team=team_name,
                             year=season,
                         )
                     )
-            total = int(data.get("total", "0"))
+            total = self._parse_total(data)
             offset += len(races)
             if not races or offset >= total:
                 break
         return tuple(records)
 
     def load_records(self, track: str) -> tuple[RaceRecord, ...]:
+        if not isinstance(track, str) or not track.strip():
+            raise ValueError("Track cannot be empty.")
+
+        cache_key = " ".join(track.casefold().split())
+        if cache_key in self._records_cache:
+            return self._records_cache[cache_key]
+
         try:
             self.logger.info("Searching F1 database for %s.", track)
             circuit = self.search_circuit(track)
             if circuit is None:
                 self.logger.warning("F1 circuit not found: %s", track)
+                self._records_cache[cache_key] = ()
                 return ()
             circuit_id = circuit.get("circuitId")
             if not isinstance(circuit_id, str):
                 raise F1APIError("Invalid circuit identifier.")
-            circuit_name = circuit.get("circuitName", track)
+            circuit_name = str(circuit.get("circuitName", track))
             self.logger.info("Loading historical F1 records for %s.", circuit_name)
             records = self.load_fastest_laps(circuit_id, circuit_name)
             self.logger.info("Retrieved %d historical F1 records.", len(records))
+            self._records_cache[cache_key] = records
             return records
         except F1APIError:
             self.logger.exception("F1 API retrieval failed.")
             return ()
 
-    def load_race_results(self, season: int, round_number: int) -> list[dict]:
+    def load_race_results(self, season: int, round_number: int) -> list[dict[str, Any]]:
         if isinstance(season, bool) or not isinstance(season, int) or season < 1950:
             raise ValueError("Invalid F1 season.")
         if (
@@ -332,17 +384,21 @@ class JolpicaRaceRepository:
         ):
             raise ValueError("Invalid race round.")
         data = self._request(f"{season}/{round_number}/results", {"limit": "100"})
-        races = data.get("RaceTable", {}).get("Races", [])
+        race_table = _as_dict(data.get("RaceTable"))
+        races = race_table.get("Races", [])
         if not isinstance(races, list):
             raise F1APIError("Invalid race results.")
         if not races:
             return []
-        results = races[0].get("Results", [])
+        first_race = _as_dict(races[0])
+        if not first_race:
+            return []
+        results = first_race.get("Results", [])
         if not isinstance(results, list):
-            raise F1APIError("Invalid driver results.")
-        return results
+            return []
+        return [item_dict for item in results if (item_dict := _as_dict(item))]
 
-    def format_actual_results(self, results: list[dict]) -> str:
+    def format_actual_results(self, results: list[dict[str, Any]]) -> str:
         lines = [
             "OFFICIAL FORMULA ONE RACE RESULTS",
             "=" * 75,
@@ -350,25 +406,50 @@ class JolpicaRaceRepository:
             "-" * 75,
         ]
         for result in results:
-            driver = result.get("Driver", {})
-            constructor = result.get("Constructor", {})
+            driver_dict = _as_dict(result.get("Driver"))
+            constructor_dict = _as_dict(result.get("Constructor"))
             name = " ".join(
-                filter(None, [driver.get("givenName"), driver.get("familyName")])
+                filter(
+                    None,
+                    [
+                        driver_dict.get("givenName"),
+                        driver_dict.get("familyName"),
+                    ],
+                )
             )
-            team = constructor.get("name", "Unknown")
+            team = str(constructor_dict.get("name", "Unknown"))
             lines.append(
-                f"{result.get('position', '?'):<7}"
+                f"{str(result.get('position', '?')):<7}"
                 f"{name:<25}"
                 f"{team:<20}"
-                f"{result.get('points', '0'):>10}"
+                f"{str(result.get('points', '0')):>10}"
             )
         lines.append("=" * 75)
         return "\n".join(lines) + "\n"
 
 
-# ============================================================
-# RACE REPOSITORY
-# ============================================================
+class FallbackRecordsProvider:
+    """Queries primary records provider first and falls back to secondary on empty result."""
+
+    def __init__(
+        self,
+        primary: RecordsProvider,
+        fallback: RecordsProvider,
+        logger: logging.Logger,
+    ) -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self.logger = logger
+
+    def load_records(self, track: str) -> tuple[RaceRecord, ...]:
+        records = self.primary.load_records(track)
+        if records:
+            return records
+        self.logger.info(
+            "Primary records provider returned no records for %s; using fallback.",
+            track,
+        )
+        return self.fallback.load_records(track)
 
 
 class RaceRepository:
@@ -431,7 +512,7 @@ class RaceRepository:
         lines = [
             "FORMULA ONE SIMULATION RESULTS",
             "=" * 55,
-            f"{'Position':<12}{'Driver':<25}{'Time':>12}",
+            f"{'Position':<12}{'Driver':<25}{'Time (s)':>12}",
             "-" * 55,
         ]
         for result in results:
@@ -472,23 +553,26 @@ class RaceRepository:
                     self.logger.exception("Temporary file cleanup failed.")
 
 
-# ============================================================
-# RACE INPUT
-# ============================================================
-
-
 class RaceInput:
     def __init__(
         self,
         config: RaceConfig,
         input_func: Callable[[str], str] = input,
         output_func: Callable[[str], None] = print,
+        preset_drivers: Sequence[str] | None = None,
     ) -> None:
         self.config = config
         self.input_func = input_func
         self.output_func = output_func
+        self.preset_drivers = list(preset_drivers) if preset_drivers is not None else None
+        self._preset_index = 0
 
     def get_driver(self, number: int) -> str:
+        if self.preset_drivers is not None and self._preset_index < len(self.preset_drivers):
+            driver = self.preset_drivers[self._preset_index]
+            self._preset_index += 1
+            return driver
+
         while True:
             driver = self.input_func(f"Enter F1 driver {number}: ")
             if not isinstance(driver, str):
@@ -501,7 +585,7 @@ class RaceInput:
 
     def get_time(self, driver: str) -> float:
         while True:
-            raw_value = self.input_func(f"Enter lap time for {driver}: ")
+            raw_value = self.input_func(f"Enter lap time (s) for {driver}: ")
             try:
                 if not isinstance(raw_value, str):
                     raise ValueError
@@ -514,13 +598,8 @@ class RaceInput:
             except ValueError:
                 self.output_func(
                     "Enter a valid lap time between "
-                    f"{self.config.min_time} and {self.config.max_time}."
+                    f"{self.config.min_time} and {self.config.max_time} seconds."
                 )
-
-
-# ============================================================
-# RACE SERVICE
-# ============================================================
 
 
 class RaceService:
@@ -615,11 +694,6 @@ class RaceService:
         return results
 
 
-# ============================================================
-# PUBLIC API
-# ============================================================
-
-
 def race(
     track: str,
     config: RaceConfig | None = None,
@@ -628,6 +702,7 @@ def race(
     output_func: Callable[[str], None] = print,
     records_provider: RecordsProvider | None = None,
     api_repository: JolpicaRaceRepository | None = None,
+    preset_drivers: Sequence[str] | None = None,
 ) -> tuple[DriverResult, ...]:
     config = config or RaceConfig()
     logger = logger or logging.getLogger("f1_simulator")
@@ -636,13 +711,18 @@ def race(
         config=config,
         input_func=input_func,
         output_func=output_func,
+        preset_drivers=preset_drivers,
     )
     if api_repository is None:
         api_repository = JolpicaRaceRepository(
             logger=logger,
             timeout=config.api_timeout,
         )
-    provider: RecordsProvider = records_provider or api_repository
+    provider: RecordsProvider = records_provider or FallbackRecordsProvider(
+        primary=api_repository,
+        fallback=repository,
+        logger=logger,
+    )
     service = RaceService(
         repository=repository,
         race_input=race_input,
@@ -670,24 +750,12 @@ def actual_f1_results(
     )
 
 
-# ============================================================
-# APPLICATION ENTRY POINT
-# ============================================================
-
 if __name__ == "__main__":
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
     try:
-        # Primer 1: Podrazumevani izvor (Jolpica API)
         race("Suzuka")
-
-        # Primer 2: Eksplicitni izvor sa Vikipedije
-        # from modules.wikipedia_f1 import WikipediaF1Repository
-        # logger = logging.getLogger("f1_simulator")
-        # wiki_provider = WikipediaF1Repository(logger=logger)
-        # race("Suzuka", records_provider=wiki_provider)
     except (RaceError, ValueError, EOFError) as exc:
         logging.getLogger("f1_simulator").error("Application terminated: %s", exc)
-

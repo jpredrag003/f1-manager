@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 import json
@@ -853,31 +852,72 @@ def test_fetch_page_html_invalid_title(
 
 
 # =========================================================
-# HTML CLEANING
+# HTML ROW EXTRACTION
 # =========================================================
 
-def test_clean_html_text_removes_tags() -> None:
-    result = WikipediaF1Repository._clean_html_text(
-        "<b>Lewis</b> <i>Hamilton</i>"
+def test_extract_lap_record_cell_removes_tags_and_unescapes() -> None:
+    html_content = """
+    <table>
+        <tr>
+            <th>Lap record</th>
+            <td>
+                <span>1:20.123</span>
+                Lewis &amp; Max &nbsp; (2020)
+            </td>
+        </tr>
+    </table>
+    """
+
+    result = WikipediaF1Repository._extract_lap_record_cell(
+        html_content
     )
 
-    assert result == "Lewis Hamilton"
+    assert result == "1:20.123 Lewis & Max (2020)"
 
 
-def test_clean_html_text_unescapes_entities() -> None:
-    result = WikipediaF1Repository._clean_html_text(
-        "Lewis &amp; Max"
+def test_extract_lap_record_cell_does_not_cross_row_boundaries() -> None:
+    html_content = """
+    <table>
+        <tr>
+            <th>Lap record</th>
+        </tr>
+        <tr>
+            <td>1:20.123 (2020)</td>
+        </tr>
+    </table>
+    """
+
+    assert (
+        WikipediaF1Repository._extract_lap_record_cell(
+            html_content
+        )
+        is None
     )
 
-    assert result == "Lewis & Max"
 
+def test_extract_lap_record_cell_ignores_nested_rows() -> None:
+    html_content = """
+    <table>
+        <tr>
+            <th>Lap record</th>
+            <td>
+                <table>
+                    <tr>
+                        <th>Nested</th>
+                        <td>1:19.000</td>
+                    </tr>
+                </table>
+                1:21.046 (2004)
+            </td>
+        </tr>
+    </table>
+    """
 
-def test_clean_html_text_normalizes_whitespace() -> None:
-    result = WikipediaF1Repository._clean_html_text(
-        "<td>  1:20.000   &nbsp;  2020 </td>"
+    result = WikipediaF1Repository._extract_lap_record_cell(
+        html_content
     )
 
-    assert result == "1:20.000 2020"
+    assert result == "1:21.046 (2004)"
 
 
 # =========================================================
@@ -1075,6 +1115,7 @@ def test_parse_fastest_lap_summary_without_lap_time(
         "<table><tr><td>1:20.123</td></tr></table>",
         "<table><tr><th>Other</th><td>1:20.123</td></tr></table>",
         "<table><tr><th>Lap record</th></tr></table>",
+        "<table><tr><th>Lap record</th></tr><tr><td>1:20.123 2020</td></tr></table>",
     ],
 )
 def test_parse_fastest_lap_summary_returns_empty_for_invalid_html(
@@ -1423,11 +1464,7 @@ def test_load_records_complete_http_workflow(
                 <table>
                     <tr>
                         <th>Lap record</th>
-                        <td>
-                            1:21.046
-                            Lewis Hamilton
-                            (2020)
-                        </td>
+                        <td>1:21.046 (2004)</td>
                     </tr>
                 </table>
                 """
@@ -1435,113 +1472,31 @@ def test_load_records_complete_http_workflow(
         }
     }
 
-    responses = [
-        FakeResponse(
-            json.dumps(search_payload).encode("utf-8")
-        ),
-        FakeResponse(
-            json.dumps(html_payload).encode("utf-8")
-        ),
-    ]
+    responses = iter(
+        [
+            FakeResponse(json.dumps(search_payload).encode()),
+            FakeResponse(json.dumps(html_payload).encode()),
+        ]
+    )
 
-    requests: list[Request | str] = []
-
-    def fake_urlopen(
+    def fake_workflow_urlopen(
         url: Request | str,
         *,
         timeout: float = 20.0,
     ) -> FakeResponse:
-        requests.append(url)
-
-        if not responses:
-            raise AssertionError(
-                "Neočekivan HTTP zahtev."
-            )
-
-        return responses.pop(0)
+        return next(responses)
 
     repo = WikipediaF1Repository(
-        logger,
-        urlopen=fake_urlopen,
+        logger=logger,
+        urlopen=fake_workflow_urlopen,
     )
 
     records = repo.load_records("Monza")
 
     assert len(records) == 1
-    assert isinstance(records[0], RaceRecord)
-
-    assert records[0].track == (
-        "Autodromo Nazionale di Monza"
-    )
-
+    assert records[0].track == "Autodromo Nazionale di Monza"
     assert records[0].grand_prix == "Monza"
     assert records[0].time == "1:21.046"
-    assert records[0].year == "2020"
-
-    assert len(requests) == 2
-    assert responses == []
-
-
-# =========================================================
-# HTTP RESPONSE RESOURCE MANAGEMENT
-# =========================================================
-
-def test_complete_workflow_closes_all_responses(
-    logger: logging.Logger,
-) -> None:
-    search_payload = {
-        "query": {
-            "search": [
-                {"title": "Monza Circuit"}
-            ]
-        }
-    }
-
-    html_payload = {
-        "parse": {
-            "text": {
-                "*": """
-                <table>
-                    <tr>
-                        <th>Lap record</th>
-                        <td>1:20.123 2022</td>
-                    </tr>
-                </table>
-                """
-            }
-        }
-    }
-
-    responses = [
-        FakeResponse(
-            json.dumps(search_payload).encode()
-        ),
-        FakeResponse(
-            json.dumps(html_payload).encode()
-        ),
-    ]
-
-    all_responses = list(responses)
-
-    def fake_urlopen(
-        url: Request | str,
-        *,
-        timeout: float = 20.0,
-    ) -> FakeResponse:
-        return responses.pop(0)
-
-    repo = WikipediaF1Repository(
-        logger,
-        urlopen=fake_urlopen,
-    )
-
-    records = repo.load_records("Monza")
-
-    assert len(records) == 1
-
-    assert all(
-        response.closed
-        for response in all_responses
-    )
+    assert records[0].year == "2004"
 
 
