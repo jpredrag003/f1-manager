@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>F1 Management Simulator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-badge">F1 SIM</span>
+      <h1 id="app-title">F1 MANAGEMENT SIMULATOR</h1>
+    </div>
+    <div class="gp-meta">
+      <div class="pill">Staza: <strong id="hdr-track">Monza</strong></div>
+      <div class="pill">Država: <strong id="hdr-country">Italy</strong></div>
+      <div class="pill">Vozači: <strong id="hdr-drivers">3</strong></div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="card">
+      <h2>Glavni Meni</h2>
+      <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+        <label>
+          Track
+          <input id="cfg-track" type="text" value="Monza" />
+        </label>
+        <label>
+          Country
+          <input id="cfg-country" type="text" value="Italy" />
+        </label>
+      </div>
+      <button class="btn secondary" style="width:100%; margin-bottom:12px;" id="btn-apply-gp">
+        Postavi stazu i državu
+      </button>
+
+      <div id="menu-list" class="menu-list"></div>
+    </aside>
+
+    <section class="card" id="workspace">
+      <!-- Dinamički sadržaj izabrane opcije -->
+    </section>
+
+    <aside class="right-col">
+      <div class="card" style="margin-bottom: 16px;">
+        <h3>SimulationState</h3>
+        <div id="state-summary"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin:0;">simulator.log</h3>
+          <button class="btn secondary" style="padding:4px 8px; font-size:0.75rem;" id="btn-clear-log">Obriši</button>
+        </div>
+        <div id="log-box" class="log-box"></div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
