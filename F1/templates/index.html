@@ -1,0 +1,492 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>F1 Management Simulator</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<div class="sidebar">
+    <div class="logo">F1<span>MS</span></div>
+
+    <p class="menu-label">MANAGEMENT</p>
+
+    <button class="nav active" onclick="showPage('dashboard', this)">
+        Dashboard
+    </button>
+
+    <button class="nav" onclick="showPage('setup', this)">
+        Car Setup
+    </button>
+
+    <button class="nav" onclick="showPage('drivers', this)">
+        Drivers
+    </button>
+
+    <button class="nav" onclick="showPage('strategy', this)">
+        Race Strategy
+    </button>
+
+    <button class="nav" onclick="showPage('weather', this)">
+        Weather
+    </button>
+
+    <div class="sidebar-bottom">
+        <div class="status-dot"></div>
+        SYSTEM ONLINE
+    </div>
+</div>
+
+<main class="main">
+
+<header>
+    <div>
+        <p class="eyebrow">F1 TEAM OPERATIONS</p>
+        <h1>Management Dashboard</h1>
+    </div>
+
+    <div class="top-status">
+        <span class="status-dot"></span>
+        <span id="connection">CONNECTING</span>
+    </div>
+</header>
+
+<!-- DASHBOARD -->
+
+<section id="dashboard" class="page active">
+
+    <div class="hero">
+        <div>
+            <p class="eyebrow">RACE CONTROL</p>
+            <h2>WELCOME TO<br>F1 MANAGEMENT</h2>
+            <p>Manage your team. Optimize your car. Win the championship.</p>
+        </div>
+
+        <div class="hero-number">01</div>
+    </div>
+
+    <div class="stats">
+
+        <div class="stat-card">
+            <p>TRACK</p>
+            <h2 id="trackStat">Not selected</h2>
+        </div>
+
+        <div class="stat-card">
+            <p>COUNTRY</p>
+            <h2 id="countryStat">Not selected</h2>
+        </div>
+
+        <div class="stat-card">
+            <p>DRIVERS</p>
+            <h2 id="driverStat">0</h2>
+        </div>
+
+        <div class="stat-card">
+            <p>ENGINE MODE</p>
+            <h2 id="engineStat">Standard</h2>
+        </div>
+
+    </div>
+
+    <div class="panel">
+        <h2>Initialize Race Weekend</h2>
+
+        <p>Enter the circuit information to initialize your simulator.</p>
+
+        <div class="form-grid">
+
+            <input id="trackInput" placeholder="Track name">
+
+            <input id="countryInput" placeholder="Country">
+
+            <button class="primary" onclick="initializeSimulator()">
+                INITIALIZE SIMULATOR
+            </button>
+
+        </div>
+
+        <p id="setupMessage" class="message"></p>
+    </div>
+
+</section>
+
+<!-- CAR SETUP -->
+
+
+<section id="setup" class="page">
+
+    <div class="section-heading">
+        <p class="eyebrow">VEHICLE ENGINEERING</p>
+        <h2>Car Setup</h2>
+        <p>Configure your Formula One car.</p>
+    </div>
+
+    <div class="engineering-grid">
+
+        <div class="engineering-card">
+            <span>🏎️</span>
+            <p>POWER UNIT</p>
+            <h3>Engine</h3>
+            <small>Engine configuration</small>
+        </div>
+
+        <div class="engineering-card">
+            <span>⚙️</span>
+            <p>AERODYNAMICS</p>
+            <h3>Chassis</h3>
+            <small>Downforce configuration</small>
+        </div>
+
+        <div class="engineering-card">
+            <span>🏁</span>
+            <p>TYRE MANAGEMENT</p>
+            <h3>Tires</h3>
+            <small>Compound selection</small>
+        </div>
+
+    </div>
+
+    <div class="panel engineering-panel">
+
+        <div class="panel-heading">
+            <div>
+                <h2>Vehicle Configuration</h2>
+                <p>Adjust your car parameters.</p>
+            </div>
+
+            <span class="module-status">ENGINEERING</span>
+        </div>
+
+        <div class="form-grid">
+
+            <label>
+                ENGINE
+                <select id="bolideEngine">
+                    <option value="V6 Hybrid">V6 Hybrid</option>
+                    <option value="Mercedes">Mercedes</option>
+                    <option value="Ferrari">Ferrari</option>
+                    <option value="Renault">Renault</option>
+                    <option value="Honda">Honda</option>
+                </select>
+            </label>
+
+            <label>
+                CHASSIS
+                <select id="bolideChassis">
+                    <option value="Balanced">Balanced</option>
+                    <option value="Low Downforce">Low Downforce</option>
+                    <option value="High Downforce">High Downforce</option>
+                </select>
+            </label>
+
+            <label>
+                TYRE COMPOUND
+                <select id="bolideTires">
+                    <option value="soft">Soft</option>
+                    <option value="medium">Medium</option>
+                    <option value="hard">Hard</option>
+                    <option value="intermediate">Intermediate</option>
+                    <option value="wet">Wet</option>
+                </select>
+            </label>
+
+        </div>
+
+        <button class="primary" onclick="saveBolide()">
+            SAVE VEHICLE CONFIGURATION
+        </button>
+
+        <p id="bolideMessage" class="message"></p>
+
+        <div id="bolideResult" class="result-area">
+            No vehicle configuration loaded.
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- DRIVERS -->
+
+<section id="drivers" class="page">
+
+    <div class="section-heading">
+        <p class="eyebrow">TEAM MANAGEMENT</p>
+        <h2>Driver Lineup</h2>
+    </div>
+
+    <div class="panel">
+
+        <h2>Manage Drivers</h2>
+
+        <div id="driverList"></div>
+
+        <div class="form-grid">
+
+            <input id="newDriver" placeholder="New driver name">
+
+            <button class="primary" onclick="addDriver()">
+                ADD DRIVER
+            </button>
+
+        </div>
+
+        <p id="driverMessage" class="message"></p>
+
+    </div>
+
+</section>
+
+<!-- RACE ENGINEERING -->
+
+<section id="strategy" class="page">
+
+    <div class="section-heading">
+        <p class="eyebrow">RACE ENGINEERING</p>
+        <h2>Race Strategy</h2>
+        <p>Fuel, tire degradation, engine configuration and race simulation.</p>
+    </div>
+
+    <div class="engineering-grid">
+
+        <div class="engineering-card">
+            <span>⛽</span>
+            <p>FUEL MANAGEMENT</p>
+            <h3>Fuel Calculator</h3>
+            <small>Calculate fuel requirements for your race.</small>
+        </div>
+
+        <div class="engineering-card">
+            <span>🏎️</span>
+            <p>TIRE MANAGEMENT</p>
+            <h3>Tire Strategy</h3>
+            <small>Monitor tire wear and remaining life.</small>
+        </div>
+
+        <div class="engineering-card">
+            <span>⚙️</span>
+            <p>POWER UNIT</p>
+            <h3>Engine Management</h3>
+            <small>Configure your engine operating mode.</small>
+        </div>
+
+        <div class="engineering-card">
+            <span>🏁</span>
+            <p>RACE CONTROL</p>
+            <h3>Race Simulation</h3>
+            <small>Simulate race results and lap times.</small>
+        </div>
+
+    </div>
+
+    <!-- FUEL -->
+
+    <div class="panel engineering-panel">
+
+        <div class="panel-heading">
+            <div>
+                <p class="eyebrow">01 / FUEL SYSTEM</p>
+                <h2>Fuel Calculator</h2>
+            </div>
+
+            <span class="module-status">READY</span>
+        </div>
+
+        <div class="form-grid">
+
+            <label>
+                Number of laps
+                <input type="number" id="fuelLaps"
+                       value="57" min="1">
+            </label>
+
+            <label>
+                Fuel per lap (kg)
+                <input type="number" id="fuelPerLap"
+                       value="1.8" min="0.1" step="0.1">
+            </label>
+
+            <label>
+                Tank capacity (kg)
+                <input type="number" id="fuelCapacity"
+                       value="110" min="1">
+            </label>
+
+            <label>
+                Reserve (%)
+                <input type="number" id="fuelReserve"
+                       value="5" min="0" max="100">
+            </label>
+
+        </div>
+
+        <button class="primary" onclick="calculateFuelStrategy()">
+            CALCULATE FUEL
+        </button>
+
+        <div id="fuelResult" class="result-area">
+            Enter your race parameters and calculate fuel.
+        </div>
+
+    </div>
+
+    <!-- TIRES -->
+
+    <div class="panel engineering-panel">
+
+        <div class="panel-heading">
+            <div>
+                <p class="eyebrow">02 / TIRE SYSTEM</p>
+                <h2>Tire Degradation</h2>
+            </div>
+
+            <span class="module-status">READY</span>
+        </div>
+
+        <div class="form-grid">
+
+            <label>
+                Tire compound
+
+                <select id="tireCompound">
+                    <option value="soft">Soft</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="hard">Hard</option>
+                    <option value="intermediate">Intermediate</option>
+                    <option value="wet">Wet</option>
+                </select>
+
+            </label>
+
+            <label>
+                Number of laps
+
+                <input type="number" id="tireLaps"
+                       value="15" min="1">
+            </label>
+
+            <label>
+                Base wear per lap (%)
+
+                <input type="number" id="tireWear"
+                       value="6.5" min="0.1" step="0.1">
+            </label>
+
+            <label>
+                Track degradation factor
+
+                <input type="number" id="trackFactor"
+                       value="1.0" min="0.1" step="0.1">
+            </label>
+
+        </div>
+
+        <button class="primary" onclick="calculateTireStrategy()">
+            SIMULATE TIRE WEAR
+        </button>
+
+        <div id="tireResult" class="result-area">
+            Tire degradation results will appear here.
+        </div>
+
+        <div id="tireChart" class="tire-chart"></div>
+
+    </div>
+
+    <!-- ENGINE -->
+
+    <div class="panel engineering-panel">
+
+        <div class="panel-heading">
+            <div>
+                <p class="eyebrow">03 / POWER UNIT</p>
+                <h2>Engine Management</h2>
+            </div>
+
+            <span class="module-status">READY</span>
+        </div>
+
+        <label>
+            Engine operating mode
+
+            <select id="engineMode">
+                <option value="Race">Race</option>
+                <option value="Qualy">Qualy</option>
+                <option value="Eco">Eco</option>
+            </select>
+        </label>
+
+        <button class="primary" onclick="updateEngineMode()">
+            APPLY ENGINE MODE
+        </button>
+
+        <div id="engineResult" class="result-area">
+            Select an engine mode.
+        </div>
+
+    </div>
+
+    <!-- RACE SIMULATION -->
+
+    <div class="panel engineering-panel">
+
+        <div class="panel-heading">
+            <div>
+                <p class="eyebrow">04 / RACE CONTROL</p>
+                <h2>Race Simulation</h2>
+            </div>
+
+            <span class="module-status">READY</span>
+        </div>
+
+        <p>Enter one lap time for each driver.</p>
+
+        <div id="raceInputs" class="form-grid"></div>
+
+        <button class="primary" onclick="simulateRace()">
+            START RACE SIMULATION
+        </button>
+
+        <div id="raceResult" class="result-area">
+            Race results will appear here.
+        </div>
+
+    </div>
+
+</section>
+
+<!-- WEATHER -->
+
+<section id="weather" class="page">
+
+    <div class="section-heading">
+        <p class="eyebrow">TRACK CONDITIONS</p>
+        <h2>Weather Center</h2>
+    </div>
+
+    <div class="panel">
+        <h2>Weather Data</h2>
+
+        <div id="weatherData">
+            Loading weather information...
+        </div>
+    </div>
+
+</section>
+
+
+</main>
+
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+
+</body>
+</html>
