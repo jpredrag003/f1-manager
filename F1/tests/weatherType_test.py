@@ -1,3 +1,5 @@
+# tests/weatherType_test.py
+
 import json
 from dataclasses import FrozenInstanceError
 from pathlib import Path

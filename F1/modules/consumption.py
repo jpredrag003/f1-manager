@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-
+from modules.driver_validation import validate_driver_names
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -47,33 +47,7 @@ class RandomGenerator(Protocol):
 # VALIDATION
 # ==================================================
 
-def _validate_drivers(
-    drivers: Sequence[str],
-) -> None:
-    """Validate driver names and ensure uniqueness."""
 
-    if isinstance(drivers, (str, bytes)):
-        raise TypeError(VALIDATION_ERROR)
-
-    if not isinstance(drivers, Sequence):
-        raise TypeError(VALIDATION_ERROR)
-
-    if not drivers:
-        raise ValueError(VALIDATION_ERROR)
-
-    if not all(
-        isinstance(driver, str) and driver.strip()
-        for driver in drivers
-    ):
-        raise ValueError(VALIDATION_ERROR)
-
-    normalized = [
-        driver.strip().casefold()
-        for driver in drivers
-    ]
-
-    if len(normalized) != len(set(normalized)):
-        raise ValueError(VALIDATION_ERROR)
 
 
 def _validate_consumption(
@@ -103,15 +77,13 @@ def simulate_consumption(
 ) -> dict[str, float]:
     """Simulate fuel consumption for each driver."""
 
-    _validate_drivers(drivers)
+    validated_drivers = validate_driver_names(drivers)
 
     generator = rng if rng is not None else random
 
     results: dict[str, float] = {}
 
-    for driver in drivers:
-
-        normalized_driver = driver.strip()
+    for driver in validated_drivers:
 
         raw_consumption = generator.uniform(
             MIN_CONSUMPTION,
@@ -122,7 +94,7 @@ def simulate_consumption(
             raw_consumption
         )
 
-        results[normalized_driver] = round(
+        results[driver] = round(
             consumption_value,
             DECIMAL_PLACES,
         )

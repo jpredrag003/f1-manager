@@ -1,3 +1,5 @@
+# modules/__init__.py
+
 """Formula 1 management and race simulation modules."""
 
 from __future__ import annotations

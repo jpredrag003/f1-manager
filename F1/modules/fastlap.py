@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-
+from modules.driver_validation import validate_driver_names
 from collections.abc import Callable, Mapping, Sequence
 from typing import Final, TypeAlias
 
@@ -23,43 +23,6 @@ LapResults: TypeAlias = dict[str, int]
 # VALIDATION
 # ==================================================
 
-def validate_drivers(
-    drivers: Sequence[str],
-) -> None:
-    """Validate driver collection."""
-
-    if isinstance(drivers, (str, bytes)):
-        raise TypeError(
-            "Drivers must be a sequence of driver names."
-        )
-
-    if not isinstance(drivers, Sequence):
-        raise TypeError(
-            "Drivers must be a sequence."
-        )
-
-    if not drivers:
-        raise ValueError(
-            "Driver list cannot be empty."
-        )
-
-    if not all(
-        isinstance(driver, str) and driver.strip()
-        for driver in drivers
-    ):
-        raise ValueError(
-            "Driver names must be non-empty strings."
-        )
-
-    normalized = [
-        driver.strip().casefold()
-        for driver in drivers
-    ]
-
-    if len(set(normalized)) != len(normalized):
-        raise ValueError(
-            "Driver names must be unique."
-        )
 
 
 def validate_results(
@@ -127,7 +90,7 @@ def fastlap(
     Random generator injection enables deterministic testing.
     """
 
-    validate_drivers(drivers)
+    validated_drivers = validate_driver_names(drivers)
 
     if not callable(randint):
         raise TypeError(
@@ -136,9 +99,7 @@ def fastlap(
 
     results: LapResults = {}
 
-    for driver in drivers:
-
-        normalized_driver = driver.strip()
+    for driver in validated_drivers:
 
         lap_time = randint(
             MIN_LAP_TIME,
@@ -155,7 +116,7 @@ def fastlap(
                 "Random generator returned an invalid lap time."
             )
 
-        results[normalized_driver] = lap_time
+        results[driver] = lap_time
 
     validate_results(results)
 

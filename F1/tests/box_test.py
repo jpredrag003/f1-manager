@@ -1,3 +1,5 @@
+# tests/box_test.py
+
 from __future__ import annotations
 
 from collections.abc import Callable
