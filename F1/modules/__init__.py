@@ -1,8 +1,24 @@
 # modules/__init__.py
 
-"""Formula 1 management and race simulation modules."""
-
 from __future__ import annotations
+
+from . import (
+    bolide,
+    box,
+    concurention,
+    consumption,
+    driver_validation,
+    engine,
+    fastlap,
+    fuel,
+    qualifying,
+    race,
+    team,
+    tires,
+    weather,
+    weather_reader,
+    wikipedia,
+)
 
 __all__ = [
     "bolide",
@@ -19,5 +35,5 @@ __all__ = [
     "tires",
     "weather",
     "weather_reader",
-    "wikipedia_f1",
+    "wikipedia",
 ]

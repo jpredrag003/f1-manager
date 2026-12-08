@@ -13,7 +13,7 @@ from unittest.mock import Mock
 import pytest
 
 from modules.race import RaceRecord
-from modules.wikipedia_f1 import (
+from modules.wikipedia import (
     WikipediaF1Error,
     WikipediaF1Repository,
 )

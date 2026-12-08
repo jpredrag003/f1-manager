@@ -1,11 +1,19 @@
 # modules/fastlap.py
 
+
 from __future__ import annotations
 
 import random
-from modules.driver_validation import validate_driver_names
-from collections.abc import Callable, Mapping, Sequence
+
+from collections.abc import (
+    Callable,
+    Mapping,
+    Sequence,
+)
+
 from typing import Final, TypeAlias
+
+from modules.driver_validation import validate_driver_names
 
 
 # ==================================================
@@ -20,10 +28,20 @@ LapResults: TypeAlias = dict[str, int]
 
 
 # ==================================================
-# VALIDATION
+# VALIDATE DRIVERS
 # ==================================================
 
+def validate_drivers(
+    drivers: Sequence[str],
+) -> None:
+    """Validate driver names."""
 
+    validate_driver_names(drivers)
+
+
+# ==================================================
+# VALIDATE RESULTS
+# ==================================================
 
 def validate_results(
     results: Mapping[str, int],
@@ -76,7 +94,7 @@ def validate_results(
 
 
 # ==================================================
-# SIMULATION
+# FASTLAP SIMULATION
 # ==================================================
 
 def fastlap(
@@ -84,11 +102,7 @@ def fastlap(
     *,
     randint: RandomInt = random.randint,
 ) -> LapResults:
-    """
-    Simulate lap times for all drivers.
-
-    Random generator injection enables deterministic testing.
-    """
+    """Simulate lap times for all drivers."""
 
     validated_drivers = validate_driver_names(drivers)
 
@@ -124,7 +138,7 @@ def fastlap(
 
 
 # ==================================================
-# PRESENTATION
+# DISPLAY FASTLAP
 # ==================================================
 
 def display_fastlap(

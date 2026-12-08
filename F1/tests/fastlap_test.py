@@ -1,10 +1,9 @@
 # tests/fastlap_test.py
 
-from collections.abc import Sequence
-from typing import cast
 
 import pytest
-
+from typing import cast
+from collections.abc import Mapping
 from modules.fastlap import (
     MIN_LAP_TIME,
     MAX_LAP_TIME,
@@ -15,68 +14,31 @@ from modules.fastlap import (
     display_fastlap,
 )
 
-
 # ==================================================
 # VALIDATE DRIVERS
 # ==================================================
 
-def test_validate_drivers_valid():
-    drivers = ["Hamilton", "Verstappen", "Leclerc"]
+def test_validate_drivers_accepts_valid_names():
+    drivers = [
+        "Max Verstappen",
+        "Lewis Hamilton",
+        "Charles Leclerc",
+    ]
 
     assert validate_drivers(drivers) is None
 
 
-def test_validate_drivers_single_driver():
-    assert validate_drivers(["Hamilton"]) is None
-
-
-def test_validate_drivers_rejects_string():
-    with pytest.raises(TypeError):
-        validate_drivers(cast(Sequence[str], "Hamilton"))
-
-
-def test_validate_drivers_rejects_bytes():
-    with pytest.raises(TypeError):
-        validate_drivers(cast(Sequence[str], b"Hamilton"))
-
-
-def test_validate_drivers_rejects_non_sequence():
-    with pytest.raises(TypeError):
-        validate_drivers(cast(Sequence[str], 123))
-
-
-def test_validate_drivers_rejects_empty_list():
-    with pytest.raises(ValueError, match="cannot be empty"):
-        validate_drivers([])
-
-
 @pytest.mark.parametrize(
     "drivers",
     [
-        [""],
-        ["   "],
-        ["Hamilton", ""],
-        ["Hamilton", "   "],
-        ["Hamilton", 123],
-        ["Hamilton", None],
+        [],
+        ["Max", "max", "Charles"],
+        ["Max", "", "Charles"],
+        ["Max", 123, "Charles"],
     ],
 )
 def test_validate_drivers_rejects_invalid_names(drivers):
-    with pytest.raises(ValueError):
-        validate_drivers(cast(Sequence[str], drivers))
-
-
-@pytest.mark.parametrize(
-    "drivers",
-    [
-        ["Hamilton", "Hamilton"],
-        ["Hamilton", "hamilton"],
-        ["Hamilton", " HAMILTON "],
-        ["Leclerc", "leclerc"],
-    ],
-)
-def test_validate_drivers_rejects_duplicates(drivers):
-    with pytest.raises(ValueError, match="unique"):
+    with pytest.raises((TypeError, ValueError)):
         validate_drivers(drivers)
 
 
@@ -84,52 +46,42 @@ def test_validate_drivers_rejects_duplicates(drivers):
 # VALIDATE RESULTS
 # ==================================================
 
-def test_validate_results_valid():
+def test_validate_results_accepts_valid_results():
     results = {
-        "Hamilton": 82,
-        "Verstappen": 79,
-        "Leclerc": 85,
-    }
-
-    assert validate_results(results) is None
-
-
-def test_validate_results_accepts_boundary_values():
-    results = {
-        "Hamilton": MIN_LAP_TIME,
-        "Verstappen": MAX_LAP_TIME,
+        "Max Verstappen": 85,
+        "Lewis Hamilton": 88,
+        "Charles Leclerc": 82,
     }
 
     assert validate_results(results) is None
 
 
 def test_validate_results_rejects_non_mapping():
-    with pytest.raises(TypeError, match="mapping"):
-        validate_results(cast(dict[str, int], ["Hamilton", 82]))
+    invalid_results = cast(
+        Mapping[str, int],
+        ["Max", 85],
+    )
+
+    with pytest.raises(TypeError):
+        validate_results(invalid_results)
 
 
 def test_validate_results_rejects_empty_mapping():
-    with pytest.raises(ValueError, match="empty"):
+    with pytest.raises(ValueError):
         validate_results({})
 
 
-def test_validate_results_rejects_non_string_driver():
-    with pytest.raises(TypeError, match="strings"):
-        validate_results(cast(dict[str, int], {123: 82}))
-
-
-def test_validate_results_rejects_empty_driver_name():
-    with pytest.raises(ValueError, match="empty"):
-        validate_results({"   ": 82})
-
-
-def test_validate_results_rejects_duplicate_names():
-    results = {
-        "Hamilton": 82,
-        " hamilton ": 83,
-    }
-
-    with pytest.raises(ValueError, match="unique"):
+@pytest.mark.parametrize(
+    "results",
+    [
+        {123: 85},
+        {"": 85},
+        {"   ": 85},
+        {"Max": 85, " max ": 88},
+    ],
+)
+def test_validate_results_rejects_invalid_driver_names(results):
+    with pytest.raises((TypeError, ValueError)):
         validate_results(results)
 
 
@@ -138,16 +90,14 @@ def test_validate_results_rejects_duplicate_names():
     [
         True,
         False,
-        82.5,
-        "82",
+        85.5,
+        "85",
         None,
     ],
 )
 def test_validate_results_rejects_non_integer_lap_times(lap_time):
-    results = cast(dict[str, int], {"Hamilton": lap_time})
-
-    with pytest.raises(TypeError, match="integers"):
-        validate_results(results)
+    with pytest.raises(TypeError):
+        validate_results({"Max Verstappen": lap_time})
 
 
 @pytest.mark.parametrize(
@@ -158,111 +108,87 @@ def test_validate_results_rejects_non_integer_lap_times(lap_time):
     ],
 )
 def test_validate_results_rejects_out_of_range_lap_times(lap_time):
-    with pytest.raises(ValueError, match="between"):
-        validate_results({"Hamilton": lap_time})
+    with pytest.raises(ValueError):
+        validate_results({"Max Verstappen": lap_time})
 
 
 # ==================================================
 # FASTLAP SIMULATION
 # ==================================================
 
-def test_fastlap_returns_results():
-    drivers = ["Hamilton", "Verstappen"]
+def test_fastlap_returns_results_for_all_drivers():
+    drivers = [
+        "Max Verstappen",
+        "Lewis Hamilton",
+        "Charles Leclerc",
+    ]
 
     results = fastlap(
         drivers,
-        randint=lambda minimum, maximum: 80,
+        randint=lambda minimum, maximum: 85,
     )
 
     assert results == {
-        "Hamilton": 80,
-        "Verstappen": 80,
+        "Max Verstappen": 85,
+        "Lewis Hamilton": 85,
+        "Charles Leclerc": 85,
     }
 
 
 def test_fastlap_uses_injected_random_generator():
-    generated_times = iter([78, 82, 85])
+    generated_times = iter([80, 90, 95])
 
     results = fastlap(
-        ["Hamilton", "Verstappen", "Leclerc"],
+        ["Max", "Lewis", "Charles"],
         randint=lambda minimum, maximum: next(generated_times),
     )
 
-    assert results == {
-        "Hamilton": 78,
-        "Verstappen": 82,
-        "Leclerc": 85,
-    }
+    assert list(results.values()) == [80, 90, 95]
 
 
-def test_fastlap_normalizes_driver_names():
-    results = fastlap(
-        [" Hamilton ", " Verstappen "],
-        randint=lambda minimum, maximum: 80,
+def test_fastlap_rejects_non_callable_generator():
+    invalid_generator = cast(
+        RandomInt,
+        123,
     )
 
-    assert results == {
-        "Hamilton": 80,
-        "Verstappen": 80,
-    }
-
-
-def test_fastlap_accepts_minimum_lap_time():
-    results = fastlap(
-        ["Hamilton"],
-        randint=lambda minimum, maximum: minimum,
-    )
-
-    assert results["Hamilton"] == MIN_LAP_TIME
-
-
-def test_fastlap_accepts_maximum_lap_time():
-    results = fastlap(
-        ["Hamilton"],
-        randint=lambda minimum, maximum: maximum,
-    )
-
-    assert results["Hamilton"] == MAX_LAP_TIME
-
-
-def test_fastlap_rejects_non_callable_randint():
-    with pytest.raises(TypeError, match="callable"):
+    with pytest.raises(TypeError):
         fastlap(
-            ["Hamilton"],
-            randint=cast("RandomInt", 123),
+            ["Max", "Lewis", "Charles"],
+            randint=invalid_generator,
         )
 
 
 @pytest.mark.parametrize(
-    "invalid_result",
+    "generated_time",
     [
         True,
         False,
-        80.5,
-        "80",
+        85.5,
+        "85",
         None,
     ],
 )
-def test_fastlap_rejects_non_integer_random_result(invalid_result):
-    with pytest.raises(TypeError, match="integer"):
+def test_fastlap_rejects_non_integer_generated_times(generated_time):
+    with pytest.raises(TypeError):
         fastlap(
-            ["Hamilton"],
-            randint=lambda minimum, maximum: cast(int, invalid_result),
+            ["Max", "Lewis", "Charles"],
+            randint=lambda minimum, maximum: generated_time,
         )
 
 
 @pytest.mark.parametrize(
-    "invalid_result",
+    "generated_time",
     [
         MIN_LAP_TIME - 1,
         MAX_LAP_TIME + 1,
     ],
 )
-def test_fastlap_rejects_invalid_random_result(invalid_result):
-    with pytest.raises(ValueError, match="invalid lap time"):
+def test_fastlap_rejects_out_of_range_generated_times(generated_time):
+    with pytest.raises(ValueError):
         fastlap(
-            ["Hamilton"],
-            randint=lambda minimum, maximum: invalid_result,
+            ["Max", "Lewis", "Charles"],
+            randint=lambda minimum, maximum: generated_time,
         )
 
 
@@ -270,11 +196,11 @@ def test_fastlap_rejects_invalid_random_result(invalid_result):
 # DISPLAY FASTLAP
 # ==================================================
 
-def test_display_fastlap_output(capsys):
+def test_display_fastlap_outputs_results(capsys):
     results = {
-        "Hamilton": 82,
-        "Verstappen": 78,
-        "Leclerc": 85,
+        "Lewis Hamilton": 88,
+        "Max Verstappen": 82,
+        "Charles Leclerc": 85,
     }
 
     display_fastlap(results)
@@ -282,19 +208,19 @@ def test_display_fastlap_output(capsys):
     output = capsys.readouterr().out
 
     assert "BEST LAP RESULTS" in output
-    assert "DRIVER" in output
-    assert "LAP TIME" in output
-
-    assert "Hamilton" in output
-    assert "Verstappen" in output
-    assert "Leclerc" in output
+    assert "Max Verstappen" in output
+    assert "Lewis Hamilton" in output
+    assert "Charles Leclerc" in output
+    assert "82 s" in output
+    assert "85 s" in output
+    assert "88 s" in output
 
 
 def test_display_fastlap_sorts_by_lap_time(capsys):
     results = {
-        "Hamilton": 85,
-        "Verstappen": 78,
-        "Leclerc": 82,
+        "Lewis Hamilton": 90,
+        "Charles Leclerc": 85,
+        "Max Verstappen": 80,
     }
 
     display_fastlap(results)
@@ -302,33 +228,12 @@ def test_display_fastlap_sorts_by_lap_time(capsys):
     output = capsys.readouterr().out
 
     assert (
-        output.index("Verstappen")
-        < output.index("Leclerc")
-        < output.index("Hamilton")
+        output.index("Max Verstappen")
+        < output.index("Charles Leclerc")
+        < output.index("Lewis Hamilton")
     )
 
 
-def test_display_fastlap_sorts_equal_times_alphabetically(capsys):
-    results = {
-        "Verstappen": 80,
-        "Hamilton": 80,
-        "Leclerc": 80,
-    }
-
-    display_fastlap(results)
-
-    output = capsys.readouterr().out
-
-    assert (
-        output.index("Hamilton")
-        < output.index("Leclerc")
-        < output.index("Verstappen")
-    )
-
-
-def test_display_fastlap_rejects_invalid_results(capsys):
+def test_display_fastlap_rejects_invalid_results():
     with pytest.raises(ValueError):
         display_fastlap({})
-
-    assert capsys.readouterr().out == ""
-

@@ -1,4 +1,4 @@
-# module/consumption.py
+# modules/consumption.py
 
 from __future__ import annotations
 

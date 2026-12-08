@@ -1,1 +1,3 @@
-python,flask,flask CORS
+python
+Flask
+Flask-Cors
