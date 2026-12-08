@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from threading import Lock
@@ -14,16 +15,20 @@ from flask_cors import CORS
 
 from modules.bolide import BolideConfig
 from modules.driver_validation import validate_driver_names
+
 from modules.engine import (
     EngineMode,
     get_engine_description,
     normalize_engine_mode,
 )
+
 from modules.fuel import calculate_fuel
+
 from modules.live_weather import (
     clear_weather_cache,
     fetch_circuit_weather,
 )
+
 from modules.race import (
     FallbackRecordsProvider,
     JolpicaRaceRepository,
@@ -32,6 +37,7 @@ from modules.race import (
     RaceRepository,
     RaceService,
 )
+
 from modules.team import manage_team
 from modules.tires import simulate_tire_wear
 
@@ -43,7 +49,7 @@ from modules.tires import simulate_tire_wear
 BASE_DIR = Path(__file__).resolve().parent
 
 APP_NAME = "Formula One Team Operations"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 
 app = Flask(
     __name__,
@@ -136,11 +142,27 @@ MIN_DRIVERS = 3
 MAX_DRIVERS = 5
 
 
+def get_engine_track_factor() -> float:
+    """Return tire degradation factor for active engine mode."""
+
+    with state_lock:
+        mode_value = state["engine_mode"]
+
+    factors = {
+        EngineMode.QUALY.value: 1.15,
+        EngineMode.ECO.value: 0.90,
+        EngineMode.RACE.value: 1.0,
+    }
+
+    return factors.get(mode_value, 1.0)
+
+
 # ==================================================
 # STATE HELPERS
 # ==================================================
 
 def get_state_snapshot() -> dict[str, Any]:
+
     with state_lock:
         return {
             "initialized": state["initialized"],
@@ -154,6 +176,7 @@ def get_state_snapshot() -> dict[str, Any]:
 
 
 def require_initialized() -> bool:
+
     with state_lock:
         return state["initialized"] is True
 
@@ -166,6 +189,7 @@ def api_error(
     message: str,
     status: int = 400,
 ):
+
     return jsonify({
         "success": False,
         "message": message,
@@ -177,6 +201,7 @@ def api_success(
     message: str,
     **kwargs: Any,
 ):
+
     response = {
         "success": True,
         "message": message,
@@ -188,10 +213,73 @@ def api_success(
 
 
 # ==================================================
+# ERROR HANDLERS
+# ==================================================
+
+def register_error_handlers(app: Flask) -> None:
+
+    @app.errorhandler(400)
+    def handle_bad_request(error):
+
+        return api_error("Bad request.", 400)
+
+    @app.errorhandler(404)
+    def handle_not_found(error):
+
+        return api_error("Resource not found.", 404)
+
+    @app.errorhandler(405)
+    def handle_method_not_allowed(error):
+
+        return api_error("Method not allowed.", 405)
+
+    @app.errorhandler(413)
+    def handle_payload_too_large(error):
+
+        return api_error(
+            "Request payload is too large.",
+            413,
+        )
+
+    @app.errorhandler(500)
+    def handle_internal_server_error(error):
+
+        original_error = getattr(
+            error,
+            "original_exception",
+            None,
+        )
+
+        if original_error:
+            logger.error(
+                "Unhandled internal server error.",
+                exc_info=(
+                    type(original_error),
+                    original_error,
+                    original_error.__traceback__,
+                ),
+            )
+        else:
+            logger.error(
+                "Internal server error: %s",
+                error,
+            )
+
+        return api_error(
+            "Internal server error.",
+            500,
+        )
+
+
+register_error_handlers(app)
+
+
+# ==================================================
 # REQUEST HELPERS
 # ==================================================
 
 def get_json_data() -> dict[str, Any] | None:
+
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
@@ -237,12 +325,14 @@ def parse_decimal(
 ) -> Decimal:
 
     if value is None or isinstance(value, bool):
-        raise ValueError(f"{name} is required.")
+        raise ValueError(
+            f"{name} is required."
+        )
 
     try:
         result = Decimal(str(value))
 
-    except (InvalidOperation, ValueError):
+    except (InvalidOperation, ValueError, TypeError):
         raise ValueError(
             f"{name} must be numeric."
         ) from None
@@ -261,7 +351,9 @@ def parse_integer(
 ) -> int:
 
     if value is None or isinstance(value, bool):
-        raise ValueError(f"{name} is required.")
+        raise ValueError(
+            f"{name} is required."
+        )
 
     try:
         result = int(str(value).strip())
@@ -278,13 +370,13 @@ def parse_integer(
 
     return result
 
-
 # ==================================================
 # MAIN PAGE
 # ==================================================
 
 @app.route("/", methods=["GET"])
 def index():
+
     return render_template("index.html")
 
 
@@ -294,6 +386,7 @@ def index():
 
 @app.route("/api/health", methods=["GET"])
 def health():
+
     return jsonify({
         "success": True,
         "application": APP_NAME,
@@ -308,6 +401,7 @@ def health():
 
 @app.route("/api/status", methods=["GET"])
 def get_status():
+
     snapshot = get_state_snapshot()
     bolide = snapshot["bolide"]
 
@@ -339,6 +433,7 @@ def get_status():
 
 @app.route("/api/setup", methods=["POST"])
 def initialize_simulator():
+
     data = get_json_data()
 
     if data is None:
@@ -352,7 +447,6 @@ def initialize_simulator():
             state["country"] = country
             state["track"] = track
             state["initialized"] = True
-            state["last_race"] = None
 
         clear_weather_cache()
 
@@ -378,6 +472,7 @@ def initialize_simulator():
 
 @app.route("/api/drivers", methods=["GET"])
 def get_drivers():
+
     with state_lock:
         drivers = list(state["drivers"])
 
@@ -390,6 +485,7 @@ def get_drivers():
 
 @app.route("/api/drivers", methods=["POST"])
 def update_drivers():
+
     data = get_json_data()
 
     if data is None:
@@ -408,14 +504,22 @@ def update_drivers():
     try:
         normalized = validate_driver_names(drivers)
 
-        if any(len(driver) > 60 for driver in normalized):
+        if len(normalized) != len(drivers):
+            return api_error(
+                "Invalid driver list."
+            )
+
+        if any(
+            not isinstance(driver, str)
+            or len(driver) > 60
+            for driver in normalized
+        ):
             return api_error(
                 "Driver names cannot exceed 60 characters."
             )
 
         with state_lock:
             state["drivers"] = list(normalized)
-            state["last_race"] = None
             saved_drivers = list(state["drivers"])
 
         logger.info(
@@ -433,13 +537,13 @@ def update_drivers():
         return api_error(str(error))
 
 
-
 # ==================================================
 # TEAM MANAGEMENT
 # ==================================================
 
 @app.route("/api/team/manage", methods=["POST"])
 def team_management():
+
     try:
         with state_lock:
             current_drivers = list(state["drivers"])
@@ -450,8 +554,9 @@ def team_management():
             return jsonify({
                 "success": False,
                 "message": "Team management cancelled.",
+                "status_code": 200,
                 "drivers": current_drivers,
-            })
+            }), 200
 
         if not isinstance(updated, list):
             raise ValueError(
@@ -465,14 +570,22 @@ def team_management():
 
         normalized = validate_driver_names(updated)
 
-        if any(len(driver) > 60 for driver in normalized):
+        if len(normalized) != len(updated):
+            raise ValueError(
+                "Invalid driver list."
+            )
+
+        if any(
+            not isinstance(driver, str)
+            or len(driver) > 60
+            for driver in normalized
+        ):
             raise ValueError(
                 "Driver names cannot exceed 60 characters."
             )
 
         with state_lock:
             state["drivers"] = list(normalized)
-            state["last_race"] = None
             saved_drivers = list(state["drivers"])
 
         logger.info(
@@ -496,6 +609,7 @@ def team_management():
 
 @app.route("/api/bolide", methods=["GET"])
 def get_bolide():
+
     with state_lock:
         bolide = state["bolide"]
 
@@ -517,6 +631,7 @@ def get_bolide():
 
 @app.route("/api/bolide", methods=["POST"])
 def update_bolide():
+
     data = get_json_data()
 
     if data is None:
@@ -566,7 +681,6 @@ def update_bolide():
 
         with state_lock:
             state["bolide"] = new_bolide
-            state["last_race"] = None
 
         logger.info("Bolide configuration updated.")
 
@@ -587,6 +701,7 @@ def update_bolide():
 
 @app.route("/api/engine", methods=["GET"])
 def get_engine():
+
     with state_lock:
         mode_value = state["engine_mode"]
 
@@ -604,6 +719,7 @@ def get_engine():
 
 @app.route("/api/engine", methods=["POST"])
 def update_engine():
+
     data = get_json_data()
 
     if data is None:
@@ -612,9 +728,7 @@ def update_engine():
     raw_mode = data.get("mode")
 
     if not isinstance(raw_mode, str):
-        return api_error(
-            "Engine mode must be a string."
-        )
+        return api_error("Engine mode must be a string.")
 
     selected_mode = normalize_engine_mode(raw_mode)
 
@@ -625,11 +739,8 @@ def update_engine():
 
     with state_lock:
         state["engine_mode"] = selected_mode.value
-        state["last_race"] = None
 
-    description = get_engine_description(
-        selected_mode.value
-    )
+    description = get_engine_description(selected_mode.value)
 
     logger.info(
         "Engine mode changed to %s",
@@ -649,6 +760,7 @@ def update_engine():
 
 @app.route("/api/fuel", methods=["GET"])
 def fuel_information():
+
     return jsonify({
         "success": True,
         "available": True,
@@ -659,16 +771,14 @@ def fuel_information():
 
 @app.route("/api/fuel", methods=["POST"])
 def fuel_calculation():
+
     data = get_json_data()
 
     if data is None:
         return api_error("Invalid JSON request.")
 
     try:
-        laps = parse_integer(
-            data.get("laps"),
-            "Laps",
-        )
+        laps = parse_integer(data.get("laps"), "Laps")
 
         fuel_per_lap = parse_decimal(
             data.get("fuel_per_lap"),
@@ -739,6 +849,7 @@ def fuel_calculation():
 
 @app.route("/api/tires", methods=["GET"])
 def tire_information():
+
     return jsonify({
         "success": True,
         "compounds": [
@@ -755,6 +866,7 @@ def tire_information():
 
 @app.route("/api/tires", methods=["POST"])
 def tire_calculation():
+
     data = get_json_data()
 
     if data is None:
@@ -790,22 +902,20 @@ def tire_calculation():
         compound = data.get("compound", "medium")
 
         if not isinstance(compound, str):
-            raise ValueError(
-                "Compound must be a string."
-            )
+            raise ValueError("Compound must be a string.")
 
         compound = compound.strip().casefold()
 
-        if compound not in {
+        allowed_compounds = {
             "soft",
             "medium",
             "hard",
             "intermediate",
             "wet",
-        }:
-            raise ValueError(
-                "Invalid tire compound."
-            )
+        }
+
+        if compound not in allowed_compounds:
+            raise ValueError("Invalid tire compound.")
 
         if not 1 <= laps <= 1000:
             raise ValueError(
@@ -827,11 +937,17 @@ def tire_calculation():
                 "Maximum wear must be positive."
             )
 
+        engine_factor = get_engine_track_factor()
+
+        effective_track_factor = (
+            track_factor * engine_factor
+        )
+
         steps = simulate_tire_wear(
             laps=laps,
             base_wear_per_lap=base_wear,
             compound=compound,
-            track_factor=track_factor,
+            track_factor=effective_track_factor,
             max_wear=max_wear,
         )
 
@@ -876,6 +992,7 @@ def tire_calculation():
 
 @app.route("/api/weather", methods=["GET"])
 def weather_information():
+
     with state_lock:
         if not state["initialized"]:
             return api_error(
@@ -918,7 +1035,6 @@ def weather_information():
         }), 200
 
 
-
 # ==================================================
 # RACE CONFIGURATION
 # ==================================================
@@ -954,16 +1070,14 @@ def serialize_race_results(
         ),
     )
 
-    output: list[dict[str, Any]] = []
-
-    for result in sorted_results:
-        output.append({
+    return [
+        {
             "position": result.position,
             "driver": result.driver,
             "time": str(result.time),
-        })
-
-    return output
+        }
+        for result in sorted_results
+    ]
 
 
 # ==================================================
@@ -1003,7 +1117,7 @@ def create_race_service(
         preset_drivers=drivers,
     )
 
-    service = RaceService(
+    return RaceService(
         repository=repository,
         race_input=race_input,
         records_provider=records_provider,
@@ -1011,8 +1125,6 @@ def create_race_service(
         api_repository=api_repository,
         output_func=lambda _message: None,
     )
-
-    return service
 
 
 # ==================================================
@@ -1036,10 +1148,7 @@ def parse_race_times(
 
     parsed_times: list[float] = []
 
-    for driver, raw_value in zip(
-        drivers,
-        raw_times,
-    ):
+    for driver, raw_value in zip(drivers, raw_times):
 
         if isinstance(raw_value, dict):
             raw_time = raw_value.get(
@@ -1054,11 +1163,7 @@ def parse_race_times(
             f"Lap time for {driver}",
         )
 
-        if not (
-            RACE_MIN_TIME
-            <= lap_time
-            <= RACE_MAX_TIME
-        ):
+        if not RACE_MIN_TIME <= lap_time <= RACE_MAX_TIME:
             raise ValueError(
                 f"Lap time for {driver} must be between "
                 f"{RACE_MIN_TIME} and {RACE_MAX_TIME}."
@@ -1069,17 +1174,12 @@ def parse_race_times(
     return parsed_times
 
 
-
 # ==================================================
-# RACE ENDPOINT (GET & POST)
+# RACE ENDPOINT
 # ==================================================
 
 @app.route("/api/race", methods=["GET", "POST"])
 def race_information():
-
-    # ----------------------------------------------
-    # GET: Return race information
-    # ----------------------------------------------
 
     if request.method == "GET":
 
@@ -1104,19 +1204,13 @@ def race_information():
             "last_race": last_race,
         })
 
-    # ----------------------------------------------
-    # POST: Run race simulation
-    # ----------------------------------------------
-
     data = get_json_data()
 
     if data is None:
         return api_error("Invalid JSON request.")
 
     try:
-
         with state_lock:
-
             if not state["initialized"]:
                 return api_error(
                     "Initialize the simulator first.",
@@ -1132,7 +1226,6 @@ def race_information():
                 "The team must contain between 3 and 5 drivers."
             )
 
-        # Validate lap times
         raw_times = (
             data.get("times")
             or data.get("lap_times")
@@ -1144,18 +1237,15 @@ def race_information():
             drivers,
         )
 
-        # Create race service
         service = create_race_service(
             number_of_drivers=len(drivers),
             lap_times=lap_times,
             drivers=drivers,
         )
 
-        # Execute simulation
         with race_lock:
             raw_results = service.run(track)
 
-        # Serialize results
         serialized = serialize_race_results(
             list(raw_results)
         )
@@ -1166,7 +1256,6 @@ def race_information():
             "results": serialized,
         }
 
-        # Save last race
         with state_lock:
             state["last_race"] = race_payload
 
@@ -1189,6 +1278,7 @@ def race_information():
         TypeError,
         RuntimeError,
         OverflowError,
+        StopIteration,
     ) as error:
 
         logger.warning(
@@ -1232,3 +1322,4 @@ if __name__ == "__main__":
         port=port,
         debug=debug,
     )
+

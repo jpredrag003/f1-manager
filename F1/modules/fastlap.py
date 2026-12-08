@@ -1,6 +1,5 @@
 # modules/fastlap.py
 
-
 from __future__ import annotations
 
 import random
@@ -20,11 +19,11 @@ from modules.driver_validation import validate_driver_names
 # CONFIGURATION
 # ==================================================
 
-MIN_LAP_TIME: Final[int] = 72
-MAX_LAP_TIME: Final[int] = 100
+MIN_LAP_TIME: Final[float] = 0.001
+MAX_LAP_TIME: Final[float] = 10000.0
 
-RandomInt: TypeAlias = Callable[[int, int], int]
-LapResults: TypeAlias = dict[str, int]
+RandomFloat: TypeAlias = Callable[[float, float], float]
+LapResults: TypeAlias = dict[str, float]
 
 
 # ==================================================
@@ -44,7 +43,7 @@ def validate_drivers(
 # ==================================================
 
 def validate_results(
-    results: Mapping[str, int],
+    results: Mapping[str, float],
 ) -> None:
     """Validate lap simulation results."""
 
@@ -81,9 +80,12 @@ def validate_results(
 
         normalized_names.add(normalized_name)
 
-        if isinstance(lap_time, bool) or not isinstance(lap_time, int):
+        if isinstance(lap_time, bool) or not isinstance(
+            lap_time,
+            (int, float),
+        ):
             raise TypeError(
-                "Lap times must be integers."
+                "Lap times must be numeric."
             )
 
         if not MIN_LAP_TIME <= lap_time <= MAX_LAP_TIME:
@@ -100,29 +102,32 @@ def validate_results(
 def fastlap(
     drivers: Sequence[str],
     *,
-    randint: RandomInt = random.randint,
+    uniform: RandomFloat = random.uniform,
 ) -> LapResults:
     """Simulate lap times for all drivers."""
 
     validated_drivers = validate_driver_names(drivers)
 
-    if not callable(randint):
+    if not callable(uniform):
         raise TypeError(
-            "randint must be callable."
+            "uniform must be callable."
         )
 
     results: LapResults = {}
 
     for driver in validated_drivers:
 
-        lap_time = randint(
+        lap_time = uniform(
             MIN_LAP_TIME,
             MAX_LAP_TIME,
         )
 
-        if isinstance(lap_time, bool) or not isinstance(lap_time, int):
+        if isinstance(lap_time, bool) or not isinstance(
+            lap_time,
+            (int, float),
+        ):
             raise TypeError(
-                "Random generator must return an integer."
+                "Random generator must return a number."
             )
 
         if not MIN_LAP_TIME <= lap_time <= MAX_LAP_TIME:
@@ -130,7 +135,7 @@ def fastlap(
                 "Random generator returned an invalid lap time."
             )
 
-        results[driver] = lap_time
+        results[driver] = float(lap_time)
 
     validate_results(results)
 
@@ -142,7 +147,7 @@ def fastlap(
 # ==================================================
 
 def display_fastlap(
-    results: Mapping[str, int],
+    results: Mapping[str, float],
 ) -> None:
     """Display validated lap results."""
 
@@ -169,7 +174,7 @@ def display_fastlap(
     ):
 
         print(
-            f"{driver:<30}{lap_time:>12} s"
+            f"{driver:<30}{lap_time:>12.3f} s"
         )
 
     print("=" * table_width)

@@ -5,133 +5,160 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 
-# ==================================================
-# CONFIGURATION
-# ==================================================
+MIN_LAP_TIME = 0.001
+MAX_LAP_TIME = 10000.0
 
-MIN_LAP_TIME = 1.0
-MAX_LAP_TIME = 600.0
 MIN_LAPS = 1
-MAX_LAPS = 200
+MAX_LAPS = 100
+
+InputFunction = Callable[[str], str]
 
 
-# ==================================================
-# INPUT VALIDATION
-# ==================================================
-
-
-def validate_track(track: str) -> str:
+def validate_track(track: object) -> str:
     if not isinstance(track, str) or not track.strip():
         raise ValueError("Track name cannot be empty.")
 
     return track.strip()
 
 
-def validate_laps(laps: int) -> bool:
-    return (
-        isinstance(laps, int)
-        and not isinstance(laps, bool)
-        and MIN_LAPS <= laps <= MAX_LAPS
-    )
+def validate_laps(laps: object) -> bool:
+    if isinstance(laps, bool):
+        return False
+
+    if not isinstance(laps, int):
+        return False
+
+    return MIN_LAPS <= laps <= MAX_LAPS
 
 
-def validate_lap_time(lap_time: float) -> bool:
-    return (
-        isinstance(lap_time, (int, float))
-        and not isinstance(lap_time, bool)
-        and math.isfinite(lap_time)
-        and MIN_LAP_TIME <= lap_time <= MAX_LAP_TIME
-    )
+def validate_lap_time(lap_time: object) -> bool:
+    if isinstance(lap_time, bool):
+        return False
+
+    if not isinstance(lap_time, (int, float)):
+        return False
+
+    if not math.isfinite(lap_time):
+        return False
+
+    return MIN_LAP_TIME <= lap_time <= MAX_LAP_TIME
 
 
-# ==================================================
-# INPUT
-# ==================================================
+def get_laps(
+    track: str,
+    input_function: InputFunction | None = None,
+) -> int:
+    track = validate_track(track)
 
+    if input_function is None:
+        input_function = input
 
-def get_laps(track: str) -> int:
     while True:
         try:
-            laps = int(input(f"How many laps does {track} have? "))
+            laps_input = input_function(
+                f"Enter number of laps for {track}: "
+            )
+            laps = int(laps_input)
 
-            if not validate_laps(laps):
-                print(f"Enter a number between {MIN_LAPS} and {MAX_LAPS}.")
-                continue
-
-            return laps
-
-        except ValueError:
+        except (ValueError, TypeError):
             print("Please enter a valid integer.")
+            continue
+
+        if not validate_laps(laps):
+            print(
+                f"Enter a number between {MIN_LAPS} and {MAX_LAPS}."
+            )
+            continue
+
+        return laps
 
 
-def get_lap_time(lap_number: int) -> float:
+def get_lap_time(
+    lap_number: int,
+    input_function: InputFunction | None = None,
+) -> float:
+    if input_function is None:
+        input_function = input
+
     while True:
         try:
-            lap_time = float(input(f"Lap {lap_number}: "))
+            lap_input = input_function(
+                f"Enter lap time {lap_number}: "
+            )
+            lap_time = float(lap_input)
 
-            if not validate_lap_time(lap_time):
-                print(
-                    f"Lap time must be between "
-                    f"{MIN_LAP_TIME} and {MAX_LAP_TIME} seconds."
-                )
-                continue
-
-            return lap_time
-
-        except ValueError:
+        except (ValueError, TypeError):
             print("Please enter a valid lap time.")
+            continue
+
+        if not validate_lap_time(lap_time):
+            print(
+                f"Lap time must be between "
+                f"{MIN_LAP_TIME} and {MAX_LAP_TIME} seconds."
+            )
+            continue
+
+        return float(lap_time)
 
 
 def collect_lap_times(
-    laps: int,
-    input_function: Callable[[str], str] | None = None,
+    number_of_laps: int,
+    input_function: InputFunction | None = None,
 ) -> list[float]:
-    lap_times: list[float] = []
-    active_input = input_function if input_function is not None else input
 
-    for lap_number in range(1, laps + 1):
+    if not validate_laps(number_of_laps):
+        raise ValueError("Invalid number of laps.")
+
+    if input_function is None:
+        input_function = input
+
+    lap_times = []
+
+    for lap_number in range(1, number_of_laps + 1):
         while True:
             try:
-                lap_time = float(active_input(f"Lap {lap_number}: "))
+                lap_input = input_function(
+                    f"Enter lap time {lap_number}: "
+                )
+                lap_time = float(lap_input)
 
-                if not validate_lap_time(lap_time):
-                    print("Invalid lap time.")
-                    continue
-
-                lap_times.append(lap_time)
-                break
-
-            except ValueError:
+            except (ValueError, TypeError):
                 print("Please enter a valid lap time.")
+                continue
+
+            if not validate_lap_time(lap_time):
+                print("Invalid lap time.")
+                continue
+
+            lap_times.append(float(lap_time))
+            break
 
     return lap_times
 
 
-# ==================================================
-# ANALYTICS
-# ==================================================
+def calculate_analytics(lap_times: list[float]) -> dict:
 
-
-def calculate_analytics(
-    lap_times: list[float],
-) -> dict[str, object]:
     if not lap_times:
         raise ValueError("At least one lap time is required.")
 
-    if not all(validate_lap_time(lap_time) for lap_time in lap_times):
+    if not isinstance(lap_times, list):
+        raise ValueError("Lap times contain invalid values.")
+
+    if not all(validate_lap_time(time) for time in lap_times):
         raise ValueError("Lap times contain invalid values.")
 
     fastest_time = min(lap_times)
+    slowest_time = max(lap_times)
+    average_time = sum(lap_times) / len(lap_times)
 
     fastest_lap = lap_times.index(fastest_time) + 1
 
-    slowest_time = max(lap_times)
-
-    average_time = sum(lap_times) / len(lap_times)
-
     sorted_times = sorted(lap_times)
 
-    filtered_times = sorted(lap_time for lap_time in lap_times if lap_time < 70)
+    filtered_times = [
+        time for time in sorted_times
+        if time < 70.0
+    ]
 
     return {
         "total_laps": len(lap_times),
@@ -144,55 +171,35 @@ def calculate_analytics(
     }
 
 
-# ==================================================
-# DISPLAY
-# ==================================================
+def display_analytics(stats: dict) -> None:
 
-
-def display_analytics(
-    results: dict[str, object],
-) -> None:
-    print("\n" + "=" * 45)
+    print("\n=============================================")
     print("QUALIFYING ANALYTICS")
-    print("=" * 45)
+    print("=============================================")
 
-    print("Total laps:", results["total_laps"])
+    print(f"Total laps: {stats['total_laps']}")
+    print(f"Fastest lap: {stats['fastest_time']} s")
+    print(f"Fastest lap number: {stats['fastest_lap']}")
+    print(f"Slowest lap: {stats['slowest_time']:.3f} s")
+    print(f"Average lap time: {stats['average_time']:.3f} s")
 
-    print(f"Fastest lap: {results['fastest_time']} s")
+    print(f"Sorted lap times: {stats['sorted_times']}")
+    print(f"Lap times under 70 seconds: {stats['filtered_times']}")
 
-    print(f"Fastest lap number: {results['fastest_lap']}")
-
-    print(f"Slowest lap: {results['slowest_time']} s")
-
-    print(f"Average lap time: {results['average_time']:.3f} s")
-
-    print(
-        "Sorted lap times:",
-        results["sorted_times"],
-    )
-
-    print(
-        "Lap times under 70 seconds:",
-        results["filtered_times"],
-    )
-
-    print("=" * 45)
+    print("=============================================")
 
 
-# ==================================================
-# PUBLIC API
-# ==================================================
-
-
-def analytics(track: str) -> None:
+def analytics(track: str) -> dict:
     track = validate_track(track)
 
     print(f"\nQUALIFYING SESSION - {track.upper()}")
 
-    laps = get_laps(track)
+    number_of_laps = get_laps(track)
 
-    lap_times = collect_lap_times(laps)
+    lap_times = collect_lap_times(number_of_laps)
 
-    results = calculate_analytics(lap_times)
+    stats = calculate_analytics(lap_times)
 
-    display_analytics(results)
+    display_analytics(stats)
+
+    return stats

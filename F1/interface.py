@@ -12,7 +12,7 @@ from typing import Any
 
 from modules.bolide import BolideConfig, bolide
 from modules.box import problem
-from modules.concurention import analytics as analyze_competition
+from modules.competition import analytics as analyze_competition
 from modules.consumption import consumption
 from modules.driver_validation import validate_driver_names
 from modules.engine import EngineMode, mode

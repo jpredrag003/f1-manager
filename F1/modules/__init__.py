@@ -5,7 +5,7 @@ from __future__ import annotations
 from . import (
     bolide,
     box,
-    concurention,
+    competition,
     consumption,
     driver_validation,
     engine,
@@ -23,7 +23,7 @@ from . import (
 __all__ = [
     "bolide",
     "box",
-    "concurention",
+    "competition",
     "consumption",
     "driver_validation",
     "engine",
