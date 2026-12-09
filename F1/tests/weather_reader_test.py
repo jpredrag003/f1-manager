@@ -1,4 +1,4 @@
-# tests/weatherType_test.py
+# tests/weather_reader_test.py
 
 import json
 from dataclasses import FrozenInstanceError

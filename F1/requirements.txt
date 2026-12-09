@@ -1,3 +1,2 @@
-Flask
-Flask-Cors
-pytest
+Flask==3.1.1
+Flask-Cors==5.0.1

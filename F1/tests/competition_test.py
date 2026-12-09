@@ -1,4 +1,4 @@
-# tests/concurention_test.py
+# tests/competition_test.py
 
 import pytest
 

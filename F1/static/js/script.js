@@ -1,5 +1,9 @@
 /* static/js/script.js */
 
+/* ==================================================
+   IMPORTS
+================================================== */
+
 import { api } from "./api.js";
 import { loadWeather } from "./weather.js";
 
@@ -227,7 +231,6 @@ async function loadStatus() {
 
     }
 }
-
 
 /* ==================================================
    DRIVER MANAGEMENT
@@ -588,6 +591,7 @@ async function addDriver() {
     }
 }
 
+
 /* ==================================================
    SIMULATOR INITIALIZATION
 ================================================== */
@@ -773,8 +777,8 @@ async function updateEngineMode() {
         );
 
     }
-}
 
+}
 
 /* ==================================================
    VEHICLE CONFIGURATION
@@ -953,7 +957,9 @@ async function saveBolide() {
         );
 
     }
+
 }
+
 
 /* ==================================================
    RACE SIMULATION INPUTS
@@ -1329,57 +1335,79 @@ function renderLastRace(race) {
 
 
 /* ==================================================
-   GLOBAL FUNCTIONS
-   Required for HTML onclick attributes
+   EVENT LISTENERS
 ================================================== */
 
-Object.assign(window, {
+function registerEventListeners() {
 
-    // Navigation
+    // PAGE NAVIGATION
 
-    showPage,
+    document.querySelectorAll("[data-page]").forEach(button => {
 
-    // Simulator
+        button.addEventListener("click", () => {
 
-    initializeSimulator,
+            showPage(button.dataset.page, button);
 
-    // Dashboard
+        });
 
-    loadStatus,
+    });
 
-    // Drivers
 
-    loadDrivers,
-    addDriver,
+    // SIMULATOR INITIALIZATION
 
-    // Strategy
+    document.querySelector(
+        '[data-action="initialize-simulator"]'
+    )?.addEventListener("click", initializeSimulator);
 
-    calculateFuelStrategy,
-    calculateTireStrategy,
 
-    // Engine
+    // VEHICLE CONFIGURATION
 
-    loadEngineSettings,
-    showEngineDescription,
-    updateEngineMode,
+    document.querySelector(
+        '[data-action="save-bolide"]'
+    )?.addEventListener("click", saveBolide);
 
-    // Race
 
-    renderRaceInputs,
-    renderRaceResults,
-    simulateRace,
-    renderLastRace,
+    // DRIVER MANAGEMENT
 
-    // Weather
+    document.querySelector(
+        '[data-action="add-driver"]'
+    )?.addEventListener("click", addDriver);
 
-    loadWeather,
 
-    // Vehicle
+    // FUEL STRATEGY
 
-    loadBolide,
-    saveBolide
+    document.querySelector(
+        '[data-action="calculate-fuel"]'
+    )?.addEventListener("click", calculateFuelStrategy);
 
-});
+
+    // TIRE STRATEGY
+
+    document.querySelector(
+        '[data-action="calculate-tire"]'
+    )?.addEventListener("click", calculateTireStrategy);
+
+
+    // ENGINE MANAGEMENT
+
+    document.querySelector(
+        '[data-action="update-engine"]'
+    )?.addEventListener("click", updateEngineMode);
+
+
+    // RACE SIMULATION
+
+    document.querySelector(
+        '[data-action="simulate-race"]'
+    )?.addEventListener("click", simulateRace);
+
+
+    // LAST RACE HISTORY
+
+    document.getElementById("refreshLastRace")
+        ?.addEventListener("click", loadStatus);
+
+}
 
 
 /* ==================================================
@@ -1393,6 +1421,10 @@ document.addEventListener(
         console.log(
             "🏎️ Racing Simulator starting..."
         );
+
+        // REGISTER ALL EVENT LISTENERS
+
+        registerEventListeners();
 
         try {
 
@@ -1421,3 +1453,4 @@ document.addEventListener(
 
     }
 );
+

@@ -1,4 +1,4 @@
-# tests/wikipedia_test_test.py
+# tests/wikipedia_test.py
 
 from __future__ import annotations
 

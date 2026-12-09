@@ -1,7 +1,5 @@
 /* static/js/weather.js */
 
-/* static/js/weather.js */
-
 import { api } from "./api.js";
 
 

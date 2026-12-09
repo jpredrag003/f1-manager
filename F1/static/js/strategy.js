@@ -318,10 +318,8 @@ function validateFuelResponse(data) {
 
     if (
         totalFuel < 0 ||
-        remainingFuel < 0 ||
         shortage < 0
     ) {
-
         throw new Error(
             "Fuel calculations cannot contain negative values."
         );
@@ -339,6 +337,7 @@ function validateFuelResponse(data) {
 // FUEL RESULT RENDERING
 // ==================================================
 
+
 function renderFuelResult(data, result) {
 
     if (
@@ -354,6 +353,8 @@ function renderFuelResult(data, result) {
         shortage
     } = validateFuelResponse(data);
 
+    const displayedRemainingFuel = remainingFuel;
+
     const grid = createResultGrid([
 
         [
@@ -363,7 +364,7 @@ function renderFuelResult(data, result) {
 
         [
             "REMAINING FUEL",
-            `${remainingFuel.toFixed(2)} kg`
+            `${displayedRemainingFuel.toFixed(2)} kg`
         ],
 
         [
@@ -375,12 +376,12 @@ function renderFuelResult(data, result) {
 
     const status = createElement(
         "p",
-        data.sufficient
-            ? "success-text"
-            : "error-text",
-        data.sufficient
-            ? "SUFFICIENT"
-            : "INSUFFICIENT"
+        data.sufficient === false
+            ? "error-text"
+            : "success-text",
+        data.sufficient === false
+            ? `FUEL SHORTAGE: ${shortage.toFixed(2)} kg — INSUFFICIENT`
+            : "SUFFICIENT"
     );
 
     result.replaceChildren(
@@ -388,6 +389,7 @@ function renderFuelResult(data, result) {
         status
     );
 }
+
 
 
 // ==================================================

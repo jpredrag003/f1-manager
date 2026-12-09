@@ -242,16 +242,76 @@ export async function api(url, options = {}) {
         return data;
 
 
+
     } catch (error) {
 
-        // Error handling continues in PART 2.
+        // ==================================================
+        // TIMEOUT ERROR HANDLING
+        // ==================================================
+
+        if (timedOut) {
+
+            const timeoutError = new Error(
+                `Request timed out after ${timeout} ms.`
+            );
+
+            timeoutError.name = "TimeoutError";
+            timeoutError.code = "ETIMEDOUT";
+
+            throw timeoutError;
+
+        }
+
+
+        // ==================================================
+        // ABORT ERROR HANDLING
+        // ==================================================
+
+        if (
+            error?.name === "AbortError" ||
+            controller.signal.aborted
+        ) {
+
+            const abortError = new DOMException(
+                "Request was aborted.",
+                "AbortError"
+            );
+
+            throw abortError;
+
+        }
+
+
+        // ==================================================
+        // GENERAL ERROR HANDLING
+        // ==================================================
 
         throw error;
 
     } finally {
 
-        // Cleanup continues in PART 2.
+        // ==================================================
+        // TIMEOUT CLEANUP
+        // ==================================================
+
+        if (timeoutId !== null) {
+
+            clearTimeout(timeoutId);
+
+        }
+
+
+        // ==================================================
+        // EVENT LISTENER CLEANUP
+        // ==================================================
+
+        signal?.removeEventListener(
+            "abort",
+            abortHandler
+        );
 
     }
 }
+
+
 

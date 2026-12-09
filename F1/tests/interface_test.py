@@ -134,7 +134,7 @@ def sim_module(monkeypatch: pytest.MonkeyPatch):
             "RaceRepository": _StubRaceRepository,
             "race": lambda *a, **kw: (),
         },
-        "modules.concurention": {
+        "modules.comptetition": {
             "analytics": lambda ours, comp: {
                 "common": sorted(ours & comp),
                 "exclusive": sorted(ours - comp),
