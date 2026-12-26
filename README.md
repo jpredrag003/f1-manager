@@ -33,7 +33,6 @@ Projekat je pisan u Python-u (koristi moderne konstrukcije kao što su `from __f
 | **Standardna Python biblioteka** | `csv`, `dataclasses`, `decimal`, `enum`, `functools`, `html.parser`, `json`, `logging`, `math`, `os`, `pathlib`, `random`, `re`, `tempfile`, `threading`, `time`, `types`, `typing`, `urllib` |
 | **Eksterni API servisi** | Open-Meteo API (`geocoding-api.open-meteo.com`, `api.open-meteo.com`), Jolpica-F1 / Ergast API (`api.jolpi.ca/ergast/f1`), Wikipedia MediaWiki API (`en.wikipedia.org/w/api.php`) |
 
-> **Napomena:** U dostupnom kodu nije priložen `requirements.txt` niti `pyproject.toml`, pa tačne verzije eksternih paketa nisu fiksirane u repozitorijumu.
 
 ## Instalacija i pokretanje
 
